@@ -407,9 +407,13 @@ function Show-Menu {
             </DockPanel>
             <Grid x:Name="BarBox" Height="24" Margin="0,8,0,0"><Border BorderBrush="#FFFFFF" BorderThickness="3"/><Border x:Name="BarFill" Background="#55FF55" HorizontalAlignment="Left" Width="0" Margin="3"/></Grid>
           </StackPanel>
-          <StackPanel x:Name="Rows1"/>
+          <StackPanel><StackPanel x:Name="Rows1"/><StackPanel x:Name="Rows1b" Margin="0,4,0,0"/></StackPanel>
         </DockPanel>
         <DockPanel x:Name="Slide2" Visibility="Collapsed" Margin="4,8,4,0">
+          <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Button x:Name="TwoDown" Content="2-CLICK DOWNLOAD - click 1 of 2" Style="{DynamicResource Px}" FontSize="20" Padding="26,10" HorizontalAlignment="Left" Margin="0" IsEnabled="False"/>
+            <TextBlock x:Name="Links" FontSize="12" Foreground="#AAAAAA" Margin="0,4,0,0" TextWrapping="Wrap"/>
+          </StackPanel>
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
             <Button x:Name="Sync" Content="SYNC ASSETS" Style="{DynamicResource Px}" Margin="0"/>
             <Button x:Name="Download" Content="DOWNLOAD AVATARS" Style="{DynamicResource Px}"/>
@@ -431,7 +435,8 @@ function Show-Menu {
               <Button x:Name="UpGo" DockPanel.Dock="Right" Content="CONTINUE" Style="{DynamicResource Px}"/>
               <StackPanel>
                 <TextBlock Text="LOG INTO VRCHAT TO CONTINUE" FontSize="16" FontWeight="Bold" Foreground="#FFFF55"/>
-                <TextBlock Text="You sign in yourself, in your own browser or the SDK. This launcher never asks for your password." FontSize="12" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                <TextBlock x:Name="UpCheck" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,2,0,2"/>
+                <TextBlock Text="You sign in yourself, in your own browser or the SDK. This launcher never asks for your password." FontSize="12" Foreground="#AAAAAA" TextWrapping="Wrap"/>
               </StackPanel>
             </DockPanel>
           </Border>
@@ -440,7 +445,7 @@ function Show-Menu {
             <Border BorderBrush="#55FFFF" BorderThickness="2" Width="176" Height="100" HorizontalAlignment="Left"><Image x:Name="FeatureImg" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/></Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock x:Name="ResultText" FontSize="15" FontWeight="Bold" Foreground="#55FF55" TextWrapping="Wrap" Margin="0,0,0,8"/>
-              <Button x:Name="Upload" Content="UPLOAD TO VRCHAT ACCOUNT" Style="{DynamicResource Px}" IsEnabled="False" HorizontalAlignment="Left" Margin="0"/>
+              <Button x:Name="Upload" Content="2-CLICK UPLOAD - click 1 of 2" Style="{DynamicResource Px}" IsEnabled="False" HorizontalAlignment="Left" Margin="0"/>
             </StackPanel>
           </Grid>
           <StackPanel DockPanel.Dock="Top" x:Name="Catalog" Margin="0,8,0,0" Visibility="Collapsed"/>
@@ -482,7 +487,7 @@ function Show-Menu {
   $w = New-Xaml $x
   $w.Resources.MergedDictionaries.Add((New-Xaml $Styles))
   try { $w.Icon = Img 'waov.ico' } catch { }
-  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
+  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','TwoDown','Links','UpCheck','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
   if (-not $script:HasMap) { $g.Dot3.Visibility = 'Collapsed' }
   $g.Stamp.Text = "v$KitVersion"
   if ($script:UpdateNote -and $script:UpdateNote -ne 'offline') { $g.Stamp.Foreground = '#FFFF55'; $g.StampNote.Text = 'UPDATE AVAILABLE: ' + $script:UpdateNote }
@@ -516,6 +521,23 @@ function Show-Menu {
         [System.Windows.Controls.DockPanel]::SetDock($btn, 'Right'); [void]$row.Children.Add($btn)
       }
       [void]$g.Rows1.Children.Add($row)
+    }
+    $g.Rows1b.Children.Clear()
+    $sdkOk = [bool]($script:HasMap -and @(Get-AvatarChoices | Where-Object { $_.from -eq 'VCC' }).Count)
+    $paired = Test-Path $PairFile
+    $srcOk = [bool]($DriveLink -match '^https://drive\.google\.com/')
+    foreach ($info in @(
+        @('VRChat Avatar SDK in a project', $sdkOk, 'add an avatar project in the Creator Companion'),
+        @('Paired with waov.art', $paired, 'press PAIR on 2 DOWNLOADS'),
+        @('Avatar source link', $srcOk, 'paste a Drive link on 2 DOWNLOADS'))) {
+      $r = New-Object System.Windows.Controls.DockPanel; $r.Margin = '0,0,0,5'; $r.LastChildFill = $false
+      $m = New-Object System.Windows.Controls.TextBlock; $m.FontSize = 16; $m.FontWeight = 'Bold'; $m.Width = 56; $m.VerticalAlignment = 'Center'
+      if ($info[1]) { $m.Text = '[v]'; $m.Foreground = '#55FF55' } else { $m.Text = '[X]'; $m.Foreground = '#FF5555' }
+      $l = New-Object System.Windows.Controls.TextBlock; $l.Text = $info[0]; $l.FontSize = 15; $l.FontWeight = 'Bold'; $l.Foreground = '#FFFFFF'; $l.VerticalAlignment = 'Center'
+      $h = New-Object System.Windows.Controls.TextBlock; $h.FontSize = 13; $h.VerticalAlignment = 'Center'
+      if ($info[1]) { $h.Text = 'ready'; $h.Foreground = '#55FF55' } else { $h.Text = $info[2]; $h.Foreground = '#FFFF55' }
+      [System.Windows.Controls.DockPanel]::SetDock($m, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($l, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($h, 'Right')
+      [void]$r.Children.Add($m); [void]$r.Children.Add($l); [void]$r.Children.Add($h); [void]$g.Rows1b.Children.Add($r)
     }
     $miss = @($Tools | Where-Object { -not $script:ToolState[$_.Key] }).Count
     if (-not ($script:QTimer2 -and $script:QTimer2.IsEnabled)) {
@@ -597,6 +619,7 @@ function Show-Menu {
   }
 
   $syncNow = {
+    $addTile = { param($tb, [string]$edge) $b = New-Object System.Windows.Controls.Border; $b.BorderBrush = $edge; $b.BorderThickness = [System.Windows.Thickness]2; $b.Padding = '8,3,8,3'; $b.Margin = '8,0,0,4'; $tb.Margin = '0'; $b.Child = $tb; [void]$g.SyncList.Children.Add($b) }
     $g.SyncList.Children.Clear()
     $g.SyncWhere.Text = $AssetsRoot
     $total = 0
@@ -622,12 +645,12 @@ function Show-Menu {
         } else {
           $line.Text = "$($Sub[$k])\$($f.Name)   not a WAOV asset"; $line.Foreground = '#555555'
         }
-        [void]$g.SyncList.Children.Add($line)
+        & $addTile $line $(if ($line.Text -match 'not a WAOV asset') { '#555555' } else { '#55FFFF' })
       }
       foreach ($d in $dirs) {
         $dl = New-Object System.Windows.Controls.TextBlock; $dl.FontSize = 14; $dl.Margin = '12,0,0,2'; $dl.TextWrapping = 'Wrap'; $dl.Foreground = '#55FF55'
         $dl.Text = "$($Sub[$k])\$($d.Name)   unpacked"; $total++
-        [void]$g.SyncList.Children.Add($dl)
+        & $addTile $dl '#55FF55'
       }
     }
     if ($total -gt 0) { $script:Ready4 = $true; if ($paintDots) { & $paintDots } }
@@ -933,7 +956,7 @@ function Show-Menu {
         if ($p.status -eq 'paired' -and $p.token) {
           $script:PairTimer.Stop()
           @{ token = $p.token; name = $p.name; at = (Get-Date).ToString('s') } | ConvertTo-Json | Set-Content -Path $PairFile -Encoding UTF8
-          $g.Pair.Content = 'PAIRED'; $g.PairCode.Text = "[v] paired with $($p.name)"; Play-Beep; & $showCatalog
+          $g.Pair.Content = 'PAIRED'; $g.PairCode.Text = "[v] paired with $($p.name)"; Play-Beep; & $showCatalog; $g.TwoDown.IsEnabled = $true; & $downReset; & $render1
           Write-Log 'WAOV-I52' 'widget paired with a waov.art account'
         } elseif ($p.status -eq 'expired') { $script:PairTimer.Stop(); $g.PairCode.Text = 'code expired, click PAIR again' }
       } catch { }
@@ -961,7 +984,7 @@ function Show-Menu {
     if (-not (Test-Path $FetchPy)) { & $fetchFail 'drive-fetch.py is missing from this kit' 'WAOV-E77'; return }
     New-Item -ItemType Directory -Path $AppRoot -Force | Out-Null
     if (Test-Path $StatusFile) { Remove-Item $StatusFile -Force -ErrorAction SilentlyContinue }
-    $g.Run.IsEnabled = $false; $g.ResultBox.Visibility = 'Collapsed'; $g.Upload.IsEnabled = $false; $g.UpTile.Visibility = 'Collapsed'
+    $g.Run.IsEnabled = $false; $g.ResultBox.Visibility = 'Collapsed'; $g.Upload.IsEnabled = $false; $g.UpTile.Visibility = 'Collapsed'; $g.Upload.Content = '2-CLICK UPLOAD - click 1 of 2'; $script:UpArmed = $false
     $g.FetchText.Foreground = '#FFFF55'; $g.FetchText.Text = 'starting ...'; & $setFetchBar 0.02; $script:FetchFinished = $false
     $script:FetchProc = Start-Process -FilePath $py -ArgumentList @(('"' + $FetchPy + '"'), '--link', ('"' + $link + '"'), '--assets', ('"' + $AssetsRoot + '"'), '--status', ('"' + $StatusFile + '"'), '--kit', $KitVersion) -PassThru -WindowStyle Hidden
     Write-Log 'WAOV-I60' 'drive run started'
@@ -989,7 +1012,45 @@ function Show-Menu {
     })
     $script:FetchTimer.Start()
   })
-  $g.Upload.Add_Click({ Play-Beep; $g.UpTile.Visibility = 'Visible'; Write-Log 'WAOV-I62' 'upload tile shown: buyer signs in to VRChat themselves' })
+  # 2-CLICK DOWNLOAD: click 1 arms (sends nothing), click 2 is the go and runs the same RUN as before. Needs a paired PC.
+  $g.Links.Text = "Avatars, items, worlds and pairing: waov.art/perk-center#store   |   Sticker and emoji zips: waov.art/stuff"
+  $g.TwoDown.IsEnabled = (Test-Path $PairFile)
+  if (-not $g.TwoDown.IsEnabled) { $g.TwoDown.Content = '2-CLICK DOWNLOAD - press PAIR first' }
+  $script:DownArmed = $false; $script:UpArmed = $false
+  $downReset = { $script:DownArmed = $false; if ($g.TwoDown.IsEnabled) { $g.TwoDown.Content = '2-CLICK DOWNLOAD - click 1 of 2' } }
+  $g.TwoDown.Add_Click({
+    Play-Beep
+    if (-not $script:DownArmed) {
+      $script:DownArmed = $true; $g.TwoDown.Content = 'CLICK AGAIN TO DOWNLOAD - click 2 of 2'
+      if ($script:DownTimer) { $script:DownTimer.Stop() }
+      $script:DownTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:DownTimer.Interval = [TimeSpan]::FromSeconds(8)
+      $script:DownTimer.Add_Tick({ $script:DownTimer.Stop(); & $downReset }); $script:DownTimer.Start()
+      return
+    }
+    if ($script:DownTimer) { $script:DownTimer.Stop() }
+    & $downReset
+    if (-not $g.LinkBox.Text.Trim() -and $DriveLink -match '^https://drive\.google\.com/') { $g.LinkBox.Text = $DriveLink }
+    Write-Log 'WAOV-I63' '2-click download: second click, running RUN'
+    $g.Run.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+  })
+  $g.Upload.Add_Click({
+    Play-Beep
+    if (-not $script:UpArmed) {
+      $script:UpArmed = $true
+      $sdk = [bool]($script:HasMap -and @(Get-AvatarChoices | Where-Object { $_.from -eq 'VCC' }).Count)
+      $lines = @(
+        $(if ($script:ToolState['Unity']) { '[v] Unity 2022.3.22f1' } else { '[X] Unity 2022.3.22f1 is missing: go to 1 CHECKS and press GO' }),
+        $(if ($script:ToolState['CreatorCompanion']) { '[v] VRChat Creator Companion' } else { '[X] VRChat Creator Companion is missing: go to 1 CHECKS and press GO' }),
+        $(if ($sdk) { '[v] An avatar project with the VRChat SDK' } else { '[X] No avatar project with the VRChat SDK yet: add one in the Creator Companion' }))
+      $g.UpCheck.Text = ($lines -join "`n"); $g.UpTile.Visibility = 'Visible'
+      $g.Upload.Content = 'CLICK AGAIN FOR THE STEPS - click 2 of 2'
+      Write-Log 'WAOV-I62' 'upload click 1: readiness shown, buyer signs in to VRChat themselves'
+      return
+    }
+    $script:UpArmed = $false; $g.Upload.Content = '2-CLICK UPLOAD - click 1 of 2'
+    Write-Log 'WAOV-I64' 'upload click 2: opening the sign-in and publish steps'
+    & $go 4
+  })
   $g.UpGo.Add_Click({ Play-Beep; & $go 4 })
   $g.OpenHub.Add_Click({ Play-Beep; $h = Get-HubExe; if ($h) { Start-Process $h } else { Start-Process 'https://unity.com/download' } })
   $g.OpenVrc.Add_Click({ Play-Beep; Start-Process 'https://vrchat.com/home/avatars' })
