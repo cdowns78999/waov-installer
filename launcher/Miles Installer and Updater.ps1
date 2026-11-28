@@ -370,13 +370,13 @@ function Img([string]$name) {
 function Show-Menu {
   $x = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  Title="We Are One Voice" Width="860" Height="620" WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize" Background="#000000"
+  FontWeight="Bold" Title="We Are One Voice" Width="860" Height="620" WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize" Background="#000000"
   TextOptions.TextRenderingMode="Aliased" TextOptions.TextFormattingMode="Display" FontFamily="Consolas">
   <Grid x:Name="Root" Opacity="0" Margin="10" Background="#0000AA">
     <Border BorderBrush="#55FFFF" BorderThickness="3"/>
     <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,20,0" Panel.ZIndex="5">
-      <TextBlock x:Name="Stamp" FontSize="16" FontWeight="Bold" Foreground="#55FFFF" HorizontalAlignment="Right"/>
-      <TextBlock x:Name="StampNote" FontSize="12" FontWeight="Bold" Foreground="#FFFF55" HorizontalAlignment="Right"/>
+      <TextBlock x:Name="Stamp" FontSize="18" FontWeight="Bold" Foreground="#55FFFF" HorizontalAlignment="Right"/>
+      <TextBlock x:Name="StampNote" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" HorizontalAlignment="Right"/>
     </StackPanel>
     <DockPanel Margin="18">
       <StackPanel DockPanel.Dock="Top">
@@ -385,10 +385,10 @@ function Show-Menu {
           <TextBlock x:Name="Cursor" Text="_" FontSize="26" FontWeight="Bold" Foreground="#FFFFFF"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Margin="0,12,0,14">
-          <TextBlock x:Name="Dot1" Text="(o) 1 CHECKS" FontSize="15" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,26,0" Cursor="Hand"/>
-          <TextBlock x:Name="Dot2" Text="( ) 2 DOWNLOADS" FontSize="15" FontWeight="Bold" Foreground="#AAAAAA" Margin="0,0,26,0" Cursor="Hand"/>
-          <TextBlock x:Name="Dot3" Text="( ) 3 MAP ITEM" FontSize="15" FontWeight="Bold" Foreground="#AAAAAA" Margin="0,0,26,0" Cursor="Hand"/>
-          <TextBlock x:Name="Dot4" Text="( ) 4 VRCHAT" FontSize="15" FontWeight="Bold" Foreground="#AAAAAA" Cursor="Hand"/>
+          <TextBlock x:Name="Dot1" Text="(o) 1 CHECKS" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,26,0" Cursor="Hand"/>
+          <TextBlock x:Name="Dot2" Text="( ) 2 DOWNLOADS" FontSize="18" FontWeight="Bold" Foreground="#AAAAAA" Margin="0,0,26,0" Cursor="Hand"/>
+          <TextBlock x:Name="Dot3" Text="( ) 3 MAP ITEM" FontSize="18" FontWeight="Bold" Foreground="#AAAAAA" Margin="0,0,26,0" Cursor="Hand"/>
+          <TextBlock x:Name="Dot4" Text="( ) 4 VRCHAT" FontSize="18" FontWeight="Bold" Foreground="#AAAAAA" Cursor="Hand"/>
         </StackPanel>
         <Rectangle Height="3" Fill="#55FFFF"/>
       </StackPanel>
@@ -403,7 +403,7 @@ function Show-Menu {
           <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
             <DockPanel>
               <Button x:Name="Go" DockPanel.Dock="Left" Content="GO" Style="{DynamicResource Px}" Margin="0,0,14,0" FontSize="18" Padding="30,6"/>
-              <TextBlock x:Name="GoText" FontSize="15" FontWeight="Bold" Foreground="#FFFF55" VerticalAlignment="Center" TextWrapping="Wrap"/>
+              <TextBlock x:Name="GoText" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" VerticalAlignment="Center" TextWrapping="Wrap"/>
             </DockPanel>
             <Grid x:Name="BarBox" Height="24" Margin="0,8,0,0"><Border BorderBrush="#FFFFFF" BorderThickness="3"/><Border x:Name="BarFill" Background="#55FF55" HorizontalAlignment="Left" Width="0" Margin="3"/></Grid>
           </StackPanel>
@@ -411,8 +411,8 @@ function Show-Menu {
         </DockPanel>
         <DockPanel x:Name="Slide2" Visibility="Collapsed" Margin="4,8,4,0">
           <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <Button x:Name="TwoDown" Content="2-CLICK DOWNLOAD - click 1 of 2" Style="{DynamicResource Px}" FontSize="20" Padding="26,10" HorizontalAlignment="Left" Margin="0" IsEnabled="False"/>
-            <TextBlock x:Name="Links" FontSize="12" Foreground="#AAAAAA" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            <Button x:Name="TwoDown" Content="2-CLICK DOWNLOAD - click 1 of 2" Style="{DynamicResource Px}" FontSize="26" Padding="26,10" HorizontalAlignment="Left" Margin="0" IsEnabled="False"/>
+            <TextBlock x:Name="Links" FontSize="14" Foreground="#AAAAAA" Margin="0,4,0,0" TextWrapping="Wrap"/>
           </StackPanel>
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
             <Button x:Name="Sync" Content="SYNC ASSETS" Style="{DynamicResource Px}" Margin="0"/>
@@ -420,23 +420,23 @@ function Show-Menu {
             <Button x:Name="Pair" Content="PAIR" Style="{DynamicResource Px}" Margin="0"/>
             <Button x:Name="Get" Content="GET" Style="{DynamicResource Px}" Visibility="Collapsed"/>
             <Button x:Name="Unpack" Content="UNPACK" Style="{DynamicResource Px}" Visibility="Collapsed" Margin="0"/>
-            <TextBlock x:Name="Flash" Text="  [v] SYNCED" FontSize="20" FontWeight="Bold" Foreground="#55FF55" Opacity="0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="Flash" Text="  [v] SYNCED" FontSize="26" FontWeight="Bold" Foreground="#55FF55" Opacity="0" VerticalAlignment="Center"/>
           </StackPanel>
           <TextBlock DockPanel.Dock="Top" x:Name="PairCode" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" Margin="0,8,0,0" TextWrapping="Wrap"/>
           <DockPanel DockPanel.Dock="Top" Margin="0,8,0,0">
             <Button x:Name="Run" DockPanel.Dock="Right" Content="RUN" Style="{DynamicResource Px}" Margin="8,0,0,0" Padding="22,6"/>
             <TextBox x:Name="LinkBox" FontSize="14" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" BorderThickness="2" CaretBrush="#FFFFFF" Padding="4" VerticalContentAlignment="Center"/>
           </DockPanel>
-          <TextBlock DockPanel.Dock="Top" x:Name="LinkHint" Text="Pick your zips in the Drive folder, paste the link here, press RUN." FontSize="12" Foreground="#AAAAAA" Margin="0,3,0,0"/>
+          <TextBlock DockPanel.Dock="Top" x:Name="LinkHint" Text="Pick your zips in the Drive folder, paste the link here, press RUN." FontSize="14" Foreground="#AAAAAA" Margin="0,3,0,0"/>
           <Grid DockPanel.Dock="Top" x:Name="FetchBox" Height="16" Margin="0,6,0,0"><Border BorderBrush="#FFFFFF" BorderThickness="2"/><Border x:Name="FetchFill" Background="#55FFFF" HorizontalAlignment="Left" Width="0" Margin="2"/></Grid>
-          <TextBlock DockPanel.Dock="Top" x:Name="FetchText" FontSize="13" FontWeight="Bold" Foreground="#FFFF55" Margin="0,3,0,0" TextWrapping="Wrap"/>
+          <TextBlock DockPanel.Dock="Top" x:Name="FetchText" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" Margin="0,3,0,0" TextWrapping="Wrap"/>
           <Border DockPanel.Dock="Bottom" x:Name="UpTile" Visibility="Collapsed" BorderBrush="#FFFF55" BorderThickness="3" Background="#000000" Margin="0,8,0,0" Padding="10,6">
             <DockPanel>
               <Button x:Name="UpGo" DockPanel.Dock="Right" Content="CONTINUE" Style="{DynamicResource Px}"/>
               <StackPanel>
-                <TextBlock Text="LOG INTO VRCHAT TO CONTINUE" FontSize="16" FontWeight="Bold" Foreground="#FFFF55"/>
-                <TextBlock x:Name="UpCheck" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,2,0,2"/>
-                <TextBlock Text="You sign in yourself, in your own browser or the SDK. This launcher never asks for your password." FontSize="12" Foreground="#AAAAAA" TextWrapping="Wrap"/>
+                <TextBlock Text="LOG INTO VRCHAT TO CONTINUE" FontSize="18" FontWeight="Bold" Foreground="#FFFF55"/>
+                <TextBlock x:Name="UpCheck" FontSize="14" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,2,0,2"/>
+                <TextBlock Text="You sign in yourself. This launcher never asks for your password." FontSize="14" Foreground="#AAAAAA" TextWrapping="Wrap"/>
               </StackPanel>
             </DockPanel>
           </Border>
@@ -444,36 +444,36 @@ function Show-Menu {
             <Grid.ColumnDefinitions><ColumnDefinition Width="184"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Border BorderBrush="#55FFFF" BorderThickness="2" Width="176" Height="100" HorizontalAlignment="Left"><Image x:Name="FeatureImg" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/></Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock x:Name="ResultText" FontSize="15" FontWeight="Bold" Foreground="#55FF55" TextWrapping="Wrap" Margin="0,0,0,8"/>
+              <TextBlock x:Name="ResultText" FontSize="18" FontWeight="Bold" Foreground="#55FF55" TextWrapping="Wrap" Margin="0,0,0,8"/>
               <Button x:Name="Upload" Content="2-CLICK UPLOAD - click 1 of 2" Style="{DynamicResource Px}" IsEnabled="False" HorizontalAlignment="Left" Margin="0"/>
             </StackPanel>
           </Grid>
           <StackPanel DockPanel.Dock="Top" x:Name="Catalog" Margin="0,8,0,0" Visibility="Collapsed"/>
-          <TextBlock DockPanel.Dock="Top" x:Name="SyncWhere" FontSize="12" Foreground="#AAAAAA" Margin="0,8,0,4"/>
+          <TextBlock DockPanel.Dock="Top" x:Name="SyncWhere" FontSize="14" Foreground="#AAAAAA" Margin="0,8,0,4"/>
           <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="SyncList"/></ScrollViewer>
         </DockPanel>
         <Grid x:Name="Slide3" Visibility="Collapsed" Margin="4,8,4,0">
           <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <DockPanel Grid.Column="0">
-            <TextBlock DockPanel.Dock="Top" Text="YOUR AVATAR" FontSize="15" FontWeight="Bold" Foreground="#FFFF55" Margin="0,0,0,4"/>
-            <Button DockPanel.Dock="Top" x:Name="MapOwn" Content="MAP TO YOUR OWN AVI" Style="{DynamicResource Px}" Margin="0,0,0,6" FontSize="13"/>
-            <ListBox DockPanel.Dock="Top" x:Name="AviList" Height="96" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="13"/>
-            <TextBlock DockPanel.Dock="Top" Text="BODY PART" FontSize="15" FontWeight="Bold" Foreground="#FFFF55" Margin="0,10,0,4"/>
-            <ComboBox DockPanel.Dock="Top" x:Name="PartPick" FontSize="13"/>
-            <TextBlock DockPanel.Dock="Top" Text="ITEM" FontSize="15" FontWeight="Bold" Foreground="#FFFF55" Margin="0,10,0,4"/>
-            <ListBox x:Name="ItemList" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="13"/>
+            <TextBlock DockPanel.Dock="Top" Text="YOUR AVATAR" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,0,0,4"/>
+            <Button DockPanel.Dock="Top" x:Name="MapOwn" Content="MAP TO YOUR OWN AVI" Style="{DynamicResource Px}" Margin="0,0,0,6" FontSize="14"/>
+            <ListBox DockPanel.Dock="Top" x:Name="AviList" Height="96" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="14"/>
+            <TextBlock DockPanel.Dock="Top" Text="BODY PART" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,10,0,4"/>
+            <ComboBox DockPanel.Dock="Top" x:Name="PartPick" FontSize="14"/>
+            <TextBlock DockPanel.Dock="Top" Text="ITEM" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,10,0,4"/>
+            <ListBox x:Name="ItemList" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="14"/>
           </DockPanel>
           <DockPanel Grid.Column="2">
-            <TextBlock DockPanel.Dock="Top" Text="MAP CHECK" FontSize="15" FontWeight="Bold" Foreground="#FFFF55" Margin="0,0,0,4"/>
+            <TextBlock DockPanel.Dock="Top" Text="MAP CHECK" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,0,0,4"/>
             <StackPanel DockPanel.Dock="Top" x:Name="MapRows"/>
             <Button DockPanel.Dock="Top" x:Name="UCheck" Content="RUN UNITY CHECK" Style="{DynamicResource Px}" Margin="0,8,0,0" IsEnabled="False" HorizontalAlignment="Left"/>
             <Button DockPanel.Dock="Top" x:Name="Approve" Content="APPROVE AND OPEN UNITY" Style="{DynamicResource Px}" Margin="0,8,0,6" IsEnabled="False" HorizontalAlignment="Left"/>
-            <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="MapSteps" FontSize="12" Foreground="#FFFFFF" TextWrapping="Wrap"/></ScrollViewer>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="MapSteps" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap"/></ScrollViewer>
           </DockPanel>
         </Grid>
         <StackPanel x:Name="Slide4" Visibility="Collapsed" Margin="4,12,4,0">
-          <TextBlock Text="LOG INTO VRCHAT TO CONTINUE" FontSize="22" FontWeight="Bold" Foreground="#FFFF55"/>
-          <TextBlock x:Name="Slide4Text" FontSize="15" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,12,0,14"/>
+          <TextBlock Text="LOG INTO VRCHAT TO CONTINUE" FontSize="26" FontWeight="Bold" Foreground="#FFFF55"/>
+          <TextBlock x:Name="Slide4Text" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,12,0,14"/>
           <StackPanel Orientation="Horizontal">
             <Button x:Name="OpenHub" Content="OPEN UNITY HUB" Style="{DynamicResource Px}" Margin="0,0,10,0"/>
             <Button x:Name="OpenVrc" Content="OPEN MY VRCHAT AVATARS" Style="{DynamicResource Px}" Margin="0"/>
@@ -498,16 +498,16 @@ function Show-Menu {
     $g.Rows1.Children.Clear()
     foreach ($t in $Tools) {
       $ok = [bool]$script:ToolState[$t.Key]
-      $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,9'; $row.LastChildFill = $false
+      $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,6'; $row.LastChildFill = $false
       $mark = New-Object System.Windows.Controls.TextBlock
-      $mark.FontSize = 22; $mark.FontWeight = 'Bold'; $mark.Width = 56; $mark.VerticalAlignment = 'Center'
+      $mark.FontSize = 18; $mark.FontWeight = 'Bold'; $mark.Width = 56; $mark.VerticalAlignment = 'Center'
       if ($ok) { $mark.Text = '[v]'; $mark.Foreground = '#55FF55' } else { $mark.Text = '[X]'; $mark.Foreground = '#FF5555' }
       $lab = New-Object System.Windows.Controls.TextBlock
       $lab.Text = $t.Label; $lab.FontSize = 18; $lab.FontWeight = 'Bold'; $lab.Foreground = '#FFFFFF'; $lab.VerticalAlignment = 'Center'
       [System.Windows.Controls.DockPanel]::SetDock($mark, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($lab, 'Left')
       [void]$row.Children.Add($mark); [void]$row.Children.Add($lab)
       if ($ok) {
-        $st = New-Object System.Windows.Controls.TextBlock; $st.Text = 'installed'; $st.FontSize = 15; $st.Foreground = '#55FF55'; $st.VerticalAlignment = 'Center'
+        $st = New-Object System.Windows.Controls.TextBlock; $st.Text = 'installed'; $st.FontSize = 18; $st.Foreground = '#55FF55'; $st.VerticalAlignment = 'Center'
         [System.Windows.Controls.DockPanel]::SetDock($st, 'Right'); [void]$row.Children.Add($st)
       } else {
         $btn = New-Object System.Windows.Controls.Button
@@ -530,11 +530,11 @@ function Show-Menu {
         @('VRChat Avatar SDK in a project', $sdkOk, 'add an avatar project in the Creator Companion'),
         @('Paired with waov.art', $paired, 'press PAIR on 2 DOWNLOADS'),
         @('Avatar source link', $srcOk, 'paste a Drive link on 2 DOWNLOADS'))) {
-      $r = New-Object System.Windows.Controls.DockPanel; $r.Margin = '0,0,0,5'; $r.LastChildFill = $false
-      $m = New-Object System.Windows.Controls.TextBlock; $m.FontSize = 16; $m.FontWeight = 'Bold'; $m.Width = 56; $m.VerticalAlignment = 'Center'
+      $r = New-Object System.Windows.Controls.DockPanel; $r.Margin = '0,0,0,6'; $r.LastChildFill = $false
+      $m = New-Object System.Windows.Controls.TextBlock; $m.FontSize = 18; $m.FontWeight = 'Bold'; $m.Width = 56; $m.VerticalAlignment = 'Center'
       if ($info[1]) { $m.Text = '[v]'; $m.Foreground = '#55FF55' } else { $m.Text = '[X]'; $m.Foreground = '#FF5555' }
-      $l = New-Object System.Windows.Controls.TextBlock; $l.Text = $info[0]; $l.FontSize = 15; $l.FontWeight = 'Bold'; $l.Foreground = '#FFFFFF'; $l.VerticalAlignment = 'Center'
-      $h = New-Object System.Windows.Controls.TextBlock; $h.FontSize = 13; $h.VerticalAlignment = 'Center'
+      $l = New-Object System.Windows.Controls.TextBlock; $l.Text = $info[0]; $l.FontSize = 18; $l.FontWeight = 'Bold'; $l.Foreground = '#FFFFFF'; $l.VerticalAlignment = 'Center'
+      $h = New-Object System.Windows.Controls.TextBlock; $h.FontSize = 18; $h.VerticalAlignment = 'Center'
       if ($info[1]) { $h.Text = 'ready'; $h.Foreground = '#55FF55' } else { $h.Text = $info[2]; $h.Foreground = '#FFFF55' }
       [System.Windows.Controls.DockPanel]::SetDock($m, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($l, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($h, 'Right')
       [void]$r.Children.Add($m); [void]$r.Children.Add($l); [void]$r.Children.Add($h); [void]$g.Rows1b.Children.Add($r)
@@ -625,7 +625,7 @@ function Show-Menu {
     $total = 0
     foreach ($k in $Sub.Keys) {
       $h = New-Object System.Windows.Controls.TextBlock
-      $h.Text = ($Sub[$k] -replace '^WAOV ', '').ToUpper(); $h.FontSize = 17; $h.FontWeight = 'Bold'; $h.Foreground = '#FFFF55'; $h.Margin = '0,10,0,4'
+      $h.Text = ($Sub[$k] -replace '^WAOV ', '').ToUpper(); $h.FontSize = 18; $h.FontWeight = 'Bold'; $h.Foreground = '#FFFF55'; $h.Margin = '0,10,0,4'
       [void]$g.SyncList.Children.Add($h)
       $dir = Join-Path $AssetsRoot $Sub[$k]
       $files = @(Get-ChildItem -Path $dir -File -ErrorAction SilentlyContinue)
@@ -667,11 +667,11 @@ function Show-Menu {
   $fillLists = {
     $g.AviList.Items.Clear(); $script:AviChoices = @(Get-AvatarChoices)
     foreach ($a in $script:AviChoices) { [void]$g.AviList.Items.Add(('{0}   ({1})' -f $a.name, $a.from)) }
-    if (-not $script:AviChoices.Count) { [void]$g.AviList.Items.Add('no avatar yet: click MAP TO YOUR OWN AVI') }
+    if (-not $script:AviChoices.Count) { [void]$g.AviList.Items.Add('no avatar yet: MAP YOUR OWN') }
     $g.PartPick.Items.Clear(); $script:Parts = @(Get-BodyParts); foreach ($p in $script:Parts) { [void]$g.PartPick.Items.Add($p.label) }
     $g.ItemList.Items.Clear(); $script:ItemChoices = @(Get-UnpackedItems)
     foreach ($i in $script:ItemChoices) { [void]$g.ItemList.Items.Add(('{0}   {1}' -f $i.name, $(if ($i.item) { $i.item.bone } else { 'no item.json' }))) }
-    if (-not $script:ItemChoices.Count) { [void]$g.ItemList.Items.Add('no unpacked items yet: GET and UNPACK on slider 2') }
+    if (-not $script:ItemChoices.Count) { [void]$g.ItemList.Items.Add('no items yet: GET, then UNPACK') }
   }
   $render3 = {
     $g.MapRows.Children.Clear(); $g.Approve.IsEnabled = $false
@@ -688,7 +688,7 @@ function Show-Menu {
     $script:MapPick = @{ Avi = $script:AviChoices[$ai]; Item = $script:ItemChoices[$ii]; Part = $script:Parts[$pi] }
     $script:MapRows = @(Test-MapPicks $script:MapPick.Avi.path $script:MapPick.Part $script:MapPick.Item)
     foreach ($r in $script:MapRows) {
-      $row = New-Object System.Windows.Controls.TextBlock; $row.FontSize = 13; $row.Margin = '0,0,0,3'; $row.TextWrapping = 'Wrap'
+      $row = New-Object System.Windows.Controls.TextBlock; $row.FontSize = 14; $row.Margin = '0,0,0,3'; $row.TextWrapping = 'Wrap'
       switch ($r.state) { 'ok' { $m = '[v]'; $c = '#55FF55' } 'warn' { $m = '[!]'; $c = '#FFFF55' } default { $m = '[X]'; $c = '#FF5555' } }
       $row.Text = ('{0} {1}: {2}' -f $m, $r.label, $r.note); $row.Foreground = $c
       if ($r.state -ne 'ok') { $row.Text += "  ($($r.code))" }
@@ -720,7 +720,7 @@ function Show-Menu {
     $script:UFinish = {
       param($res)
       foreach ($r in $res.rows) {
-        $row = New-Object System.Windows.Controls.TextBlock; $row.FontSize = 13; $row.Margin = '0,0,0,3'; $row.TextWrapping = 'Wrap'
+        $row = New-Object System.Windows.Controls.TextBlock; $row.FontSize = 14; $row.Margin = '0,0,0,3'; $row.TextWrapping = 'Wrap'
         switch ($r.state) { 'ok' { $m = '[v]'; $c = '#55FF55' } 'warn' { $m = '[!]'; $c = '#FFFF55' } default { $m = '[X]'; $c = '#FF5555' } }
         $row.Text = ('{0} UNITY {1}: {2}' -f $m, $r.label, $r.note); $row.Foreground = $c; [void]$g.MapRows.Children.Add($row)
       }
@@ -1013,7 +1013,7 @@ function Show-Menu {
     $script:FetchTimer.Start()
   })
   # 2-CLICK DOWNLOAD: click 1 arms (sends nothing), click 2 is the go and runs the same RUN as before. Needs a paired PC.
-  $g.Links.Text = "Avatars, items, worlds and pairing: waov.art/perk-center#store   |   Sticker and emoji zips: waov.art/stuff"
+  $g.Links.Text = "Store and pairing: waov.art/perk-center#store  |  Sticker and emoji zips: waov.art/stuff"
   $g.TwoDown.IsEnabled = (Test-Path $PairFile)
   if (-not $g.TwoDown.IsEnabled) { $g.TwoDown.Content = '2-CLICK DOWNLOAD - press PAIR first' }
   $script:DownArmed = $false; $script:UpArmed = $false
