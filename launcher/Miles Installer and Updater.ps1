@@ -512,11 +512,13 @@ function Show-Menu {
       [void]$row.Children.Add($mark); [void]$row.Children.Add($lab)
       if ($ok) {
         $st = New-Object System.Windows.Controls.TextBlock; $st.Text = 'installed'; $st.FontSize = 18; $st.Foreground = '#55FF55'; $st.VerticalAlignment = 'Center'
+        $slot = New-Object System.Windows.Controls.Border; $slot.Width = 40
+        [System.Windows.Controls.DockPanel]::SetDock($slot, 'Right'); [void]$row.Children.Add($slot)
         [System.Windows.Controls.DockPanel]::SetDock($st, 'Right'); [void]$row.Children.Add($st)
       } else {
         $btn = New-Object System.Windows.Controls.Button
         $btn.Style = $w.FindResource('Px'); $btn.Tag = $t
-        $btn.Width = 32; $btn.Height = 32; $btn.Padding = '0'; $btn.Margin = '0'; $btn.FontSize = 14
+        $btn.Width = 40; $btn.Height = 32; $btn.Padding = '0'; $btn.Margin = '0'; $btn.FontSize = 14
         $needHub = ($t.Key -eq 'Unity' -and -not $script:ToolState['UnityHub'])
         $noWinget = (-not (Get-Command winget -ErrorAction SilentlyContinue)) -and $t.Winget
         $why = 'missing'
@@ -537,15 +539,25 @@ function Show-Menu {
     foreach ($info in @(
         @('VRChat Avatar SDK', $sdkOk, 'add a project'),
         @('Paired', $paired, 'pair in BUILD'),
-        @('Avatar source', $srcOk, 'paste link in BUILD'))) {
+        @('Avatar source', $srcOk, 'paste link in BUILD', 'FIND'))) {
       $r = New-Object System.Windows.Controls.DockPanel; $r.Margin = '0,0,0,4'; $r.MinHeight = 32; $r.LastChildFill = $false
       $m = New-Object System.Windows.Controls.TextBlock; $m.FontSize = 18; $m.FontWeight = 'Bold'; $m.Width = 56; $m.VerticalAlignment = 'Center'
       if ($info[1]) { $m.Text = '[v]'; $m.Foreground = '#55FF55' } else { $m.Text = '[X]'; $m.Foreground = '#FF5555' }
       $l = New-Object System.Windows.Controls.TextBlock; $l.Text = $info[0]; $l.FontSize = 18; $l.FontWeight = 'Bold'; $l.Foreground = '#FFFFFF'; $l.VerticalAlignment = 'Center'
-      $h = New-Object System.Windows.Controls.TextBlock; $h.FontSize = 18; $h.VerticalAlignment = 'Center'
+      $h = New-Object System.Windows.Controls.TextBlock; $h.FontSize = 18; $h.VerticalAlignment = 'Center'; $h.Margin = '0,0,8,0'
       if ($info[1]) { $h.Text = 'ready'; $h.Foreground = '#55FF55' } else { $h.Text = $info[2]; $h.Foreground = '#FFFF55' }
       [System.Windows.Controls.DockPanel]::SetDock($m, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($l, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($h, 'Right')
-      [void]$r.Children.Add($m); [void]$r.Children.Add($l); [void]$r.Children.Add($h); [void]$g.Rows1b.Children.Add($r)
+      [void]$r.Children.Add($m); [void]$r.Children.Add($l)
+      if ($info.Count -gt 3) {
+        $fb = New-Object System.Windows.Controls.Button; $fb.Style = $w.FindResource('Px'); $fb.Content = $info[3]
+        $fb.Width = 40; $fb.Height = 32; $fb.Padding = '0'; $fb.Margin = '0'; $fb.FontSize = 14
+        $fb.Add_Click({ Play-Beep; Start-Process $(if ($DriveLink -match '^https://drive\.google\.com/') { $DriveLink } else { 'https://drive.google.com/drive/search?q=AVI-' }); Write-Log 'WAOV-I65' 'search drive opened in the browser' })
+        [System.Windows.Controls.DockPanel]::SetDock($fb, 'Right'); [void]$r.Children.Add($fb)
+      } else {
+        $slot = New-Object System.Windows.Controls.Border; $slot.Width = 40
+        [System.Windows.Controls.DockPanel]::SetDock($slot, 'Right'); [void]$r.Children.Add($slot)
+      }
+      [void]$r.Children.Add($h); [void]$g.Rows1b.Children.Add($r)
     }
     $miss = @($Tools | Where-Object { -not $script:ToolState[$_.Key] }).Count
     if (-not ($script:QTimer2 -and $script:QTimer2.IsEnabled)) {
