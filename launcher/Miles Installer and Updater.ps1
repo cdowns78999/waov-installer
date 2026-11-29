@@ -446,12 +446,12 @@ function Show-Menu {
             <Grid>
               <DockPanel x:Name="Slide2" Visibility="Collapsed">
                 <Button DockPanel.Dock="Top" x:Name="TwoDown" Content="2-CLICK DOWNLOAD 1/2" Style="{DynamicResource Px}" FontSize="18" Padding="0,10" Margin="0,0,0,6" IsEnabled="False"/>
-                <TextBlock DockPanel.Dock="Top" x:Name="Links" FontSize="14" Foreground="#AAAAAA" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                <TextBlock DockPanel.Dock="Top" x:Name="PairCode" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                <TextBox DockPanel.Dock="Top" x:Name="LinkBox" FontSize="14" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" BorderThickness="2" CaretBrush="#FFFFFF" Padding="4" VerticalContentAlignment="Center"/>
+                <TextBlock DockPanel.Dock="Top" x:Name="Links" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <TextBlock DockPanel.Dock="Top" x:Name="PairCode" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <TextBox DockPanel.Dock="Top" x:Name="LinkBox" FontSize="18" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" BorderThickness="2" CaretBrush="#FFFFFF" Padding="4" VerticalContentAlignment="Center"/>
                 <TextBlock DockPanel.Dock="Top" x:Name="LinkHint" Visibility="Collapsed"/>
                 <Grid DockPanel.Dock="Top" x:Name="FetchBox" Height="16" Margin="0,6,0,0"><Border BorderBrush="#FFFFFF" BorderThickness="2"/><Border x:Name="FetchFill" Background="#55FFFF" HorizontalAlignment="Left" Width="0" Margin="2"/></Grid>
-                <TextBlock DockPanel.Dock="Top" x:Name="FetchText" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                <TextBlock DockPanel.Dock="Top" x:Name="FetchText" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,4,0,0" TextWrapping="Wrap"/>
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,2,0,0">
                   <Button x:Name="Get" Content="GET" Style="{DynamicResource Px}" Visibility="Collapsed"/>
                   <Button x:Name="Unpack" Content="UNPACK" Style="{DynamicResource Px}" Visibility="Collapsed" Margin="0"/>
@@ -461,24 +461,24 @@ function Show-Menu {
                 <Grid DockPanel.Dock="Top" x:Name="ResultBox" Visibility="Collapsed" Margin="0,6,0,0">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="132"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <Border BorderBrush="#55FFFF" BorderThickness="2" Width="124" Height="70" HorizontalAlignment="Left"><Image x:Name="FeatureImg" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/></Border>
-                  <TextBlock Grid.Column="1" x:Name="ResultText" FontSize="14" FontWeight="Bold" Foreground="#55FF55" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="1" x:Name="ResultText" FontSize="18" FontWeight="Bold" Foreground="#55FF55" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 </Grid>
-                <TextBlock DockPanel.Dock="Bottom" x:Name="SyncWhere" FontSize="14" Foreground="#AAAAAA" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock DockPanel.Dock="Bottom" x:Name="SyncWhere" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,6,0,0"><StackPanel><StackPanel x:Name="Catalog" Visibility="Collapsed"/><StackPanel x:Name="SyncList"/></StackPanel></ScrollViewer>
               </DockPanel>
               <DockPanel x:Name="Slide3" Visibility="Collapsed">
-                <TextBlock DockPanel.Dock="Top" Text="AVATAR" FontSize="14" FontWeight="Bold" Foreground="#FFFF55"/>
-                <ListBox DockPanel.Dock="Top" x:Name="AviList" Height="76" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="14"/>
-                <TextBlock DockPanel.Dock="Top" Text="PART" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" Margin="0,6,0,0"/>
-                <ComboBox DockPanel.Dock="Top" x:Name="PartPick" FontSize="14"/>
-                <TextBlock DockPanel.Dock="Top" Text="ITEM" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" Margin="0,6,0,0"/>
-                <ListBox DockPanel.Dock="Top" x:Name="ItemList" Height="76" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="14"/>
+                <TextBlock DockPanel.Dock="Top" Text="AVATAR" FontSize="18" FontWeight="Bold" Foreground="#FFFF55"/>
+                <ListBox DockPanel.Dock="Top" x:Name="AviList" Height="76" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="18"/>
+                <TextBlock DockPanel.Dock="Top" Text="PART" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,6,0,0"/>
+                <ComboBox DockPanel.Dock="Top" x:Name="PartPick" FontSize="18"/>
+                <TextBlock DockPanel.Dock="Top" Text="ITEM" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,6,0,0"/>
+                <ListBox DockPanel.Dock="Top" x:Name="ItemList" Height="76" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="18"/>
                 <StackPanel DockPanel.Dock="Top" x:Name="MapRows" Margin="0,6,0,0"/>
-                <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="MapSteps" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap"/></ScrollViewer>
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="MapSteps" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap"/></ScrollViewer>
               </DockPanel>
               <StackPanel x:Name="Slide4" Visibility="Collapsed">
                 <TextBlock Text="2-CLICK UPLOAD" FontSize="18" FontWeight="Bold" Foreground="#FFFF55"/>
-                <TextBlock x:Name="Slide4Text" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                <TextBlock x:Name="Slide4Text" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,8,0,0"/>
               </StackPanel>
             </Grid>
           </Border>
@@ -629,7 +629,7 @@ function Show-Menu {
   $syncNow = {
     $addTile = { param($tb, [string]$edge) $b = New-Object System.Windows.Controls.Border; $b.BorderBrush = $edge; $b.BorderThickness = [System.Windows.Thickness]2; $b.Padding = '8,3,8,3'; $b.Margin = '8,0,0,4'; $tb.Margin = '0'; $b.Child = $tb; [void]$g.SyncList.Children.Add($b) }
     $g.SyncList.Children.Clear()
-    $g.SyncWhere.Text = $AssetsRoot
+    $g.SyncWhere.Text = 'Documents\WAOV assets'
     $total = 0
     foreach ($k in $Sub.Keys) {
       $h = New-Object System.Windows.Controls.TextBlock
@@ -639,11 +639,11 @@ function Show-Menu {
       $files = @(Get-ChildItem -Path $dir -File -ErrorAction SilentlyContinue)
       $dirs = @(Get-ChildItem -Path $dir -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'unpacked.json') })
       if (-not $files.Count -and -not $dirs.Count) {
-        $e = New-Object System.Windows.Controls.TextBlock; $e.Text = '  nothing here yet'; $e.FontSize = 14; $e.Foreground = '#AAAAAA'
+        $e = New-Object System.Windows.Controls.TextBlock; $e.Text = '  nothing here yet'; $e.FontSize = 18; $e.Foreground = '#FFFFFF'
         [void]$g.SyncList.Children.Add($e)
       }
       foreach ($f in $files) {
-        $line = New-Object System.Windows.Controls.TextBlock; $line.FontSize = 14; $line.Margin = '12,0,0,2'; $line.TextWrapping = 'Wrap'
+        $line = New-Object System.Windows.Controls.TextBlock; $line.FontSize = 18; $line.Margin = '12,0,0,2'; $line.TextWrapping = 'Wrap'
         if ($f.Name -match $NamePattern -and $f.Name.Substring(0,3) -eq $k) {
           $code = $f.Name.Substring(4, 5); $dt = $f.Name.Substring(10, 13)
           $store = if ($code[1] -eq '1') { 'store' } else { 'regular' }
@@ -651,12 +651,12 @@ function Show-Menu {
           $when = '{0}/{1}/{2} {3}:{4}' -f $dt.Substring(0,2), $dt.Substring(2,2), $dt.Substring(4,4), $dt.Substring(9,2), $dt.Substring(11,2)
           $line.Text = "$($Sub[$k])\$($f.Name)   $store $kind, $when"; $line.Foreground = '#FFFFFF'; $total++
         } else {
-          $line.Text = "$($Sub[$k])\$($f.Name)   not a WAOV asset"; $line.Foreground = '#555555'
+          $line.Text = "$($Sub[$k])\$($f.Name)   not a WAOV asset"; $line.Foreground = '#AAAAAA'
         }
-        & $addTile $line $(if ($line.Text -match 'not a WAOV asset') { '#555555' } else { '#55FFFF' })
+        & $addTile $line $(if ($line.Text -match 'not a WAOV asset') { '#AAAAAA' } else { '#55FFFF' })
       }
       foreach ($d in $dirs) {
-        $dl = New-Object System.Windows.Controls.TextBlock; $dl.FontSize = 14; $dl.Margin = '12,0,0,2'; $dl.TextWrapping = 'Wrap'; $dl.Foreground = '#55FF55'
+        $dl = New-Object System.Windows.Controls.TextBlock; $dl.FontSize = 18; $dl.Margin = '12,0,0,2'; $dl.TextWrapping = 'Wrap'; $dl.Foreground = '#55FF55'
         $dl.Text = "$($Sub[$k])\$($d.Name)   unpacked"; $total++
         & $addTile $dl '#55FF55'
       }
@@ -691,13 +691,13 @@ function Show-Menu {
       for ($k = 0; $k -lt $script:Parts.Count; $k++) { if ($script:Parts[$k].role -eq $want) { $g.PartPick.SelectedIndex = $k; return } }
     }
     if ($ai -lt 0 -or $ai -ge $script:AviChoices.Count -or $ii -lt 0 -or $ii -ge $script:ItemChoices.Count -or $pi -lt 0) {
-      $t = New-Object System.Windows.Controls.TextBlock; $t.Text = 'Pick your avatar, a body part and an item.'; $t.FontSize = 14; $t.Foreground = '#AAAAAA'
+      $t = New-Object System.Windows.Controls.TextBlock; $t.Text = 'Pick avatar, part, item.'; $t.FontSize = 18; $t.Foreground = '#FFFFFF'
       [void]$g.MapRows.Children.Add($t); return
     }
     $script:MapPick = @{ Avi = $script:AviChoices[$ai]; Item = $script:ItemChoices[$ii]; Part = $script:Parts[$pi] }
     $script:MapRows = @(Test-MapPicks $script:MapPick.Avi.path $script:MapPick.Part $script:MapPick.Item)
     foreach ($r in $script:MapRows) {
-      $row = New-Object System.Windows.Controls.TextBlock; $row.FontSize = 14; $row.Margin = '0,0,0,3'; $row.TextWrapping = 'Wrap'
+      $row = New-Object System.Windows.Controls.TextBlock; $row.FontSize = 18; $row.Margin = '0,0,0,3'; $row.TextWrapping = 'Wrap'
       switch ($r.state) { 'ok' { $m = '[v]'; $c = '#55FF55' } 'warn' { $m = '[!]'; $c = '#FFFF55' } default { $m = '[X]'; $c = '#FF5555' } }
       $row.Text = ('{0} {1}: {2}' -f $m, $r.label, $r.note); $row.Foreground = $c
       if ($r.state -ne 'ok') { $row.Text += "  ($($r.code))" }
@@ -729,7 +729,7 @@ function Show-Menu {
     $script:UFinish = {
       param($res)
       foreach ($r in $res.rows) {
-        $row = New-Object System.Windows.Controls.TextBlock; $row.FontSize = 14; $row.Margin = '0,0,0,3'; $row.TextWrapping = 'Wrap'
+        $row = New-Object System.Windows.Controls.TextBlock; $row.FontSize = 18; $row.Margin = '0,0,0,3'; $row.TextWrapping = 'Wrap'
         switch ($r.state) { 'ok' { $m = '[v]'; $c = '#55FF55' } 'warn' { $m = '[!]'; $c = '#FFFF55' } default { $m = '[X]'; $c = '#FF5555' } }
         $row.Text = ('{0} UNITY {1}: {2}' -f $m, $r.label, $r.note); $row.Foreground = $c; [void]$g.MapRows.Children.Add($row)
       }
@@ -839,7 +839,7 @@ function Show-Menu {
     Play-Beep
     $caught = & $catchDownloads
     & $syncNow; if ($showCatalog) { & $showCatalog }
-    if ($caught) { $g.SyncWhere.Text = "[v] caught $caught new download(s) from Downloads. " + $g.SyncWhere.Text }
+    if ($caught) { $g.SyncWhere.Text = "[v] caught $caught new" }
   })
   # DOWNLOAD AVATARS + PAIR (2026-11-14). Opens the waov.art store; pairing uses a one-time code, never a password.
   $PairApi = 'https://waov.art/.netlify/functions/widget-pair'
@@ -939,7 +939,7 @@ function Show-Menu {
       }
     }
     $g.Catalog.Visibility = 'Visible'
-    $g.SyncWhere.Text = "[v] SYNCED with the backdoor store · $($cr.count) assets · $((Get-Date).ToString('HH:mm'))"
+    $g.SyncWhere.Text = "[v] store synced · $($cr.count) assets"
   }
   & $showCatalog
   $script:QTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:QTimer.Interval = [TimeSpan]::FromSeconds(10)
@@ -1021,7 +1021,7 @@ function Show-Menu {
     $script:FetchTimer.Start()
   })
   # 2-CLICK DOWNLOAD: click 1 arms (sends nothing), click 2 is the go and runs the same RUN as before. Needs a paired PC.
-  $g.Links.Text = "Store and pairing: waov.art/perk-center#store`nSticker and emoji zips: waov.art/stuff"
+  $g.Links.Text = "Store+pair: waov.art/perk-center`nZips: waov.art/stuff"
   $g.TwoDown.IsEnabled = (Test-Path $PairFile)
   if (-not $g.TwoDown.IsEnabled) { $g.TwoDown.Content = '2-CLICK DOWNLOAD - PAIR FIRST' }
   $script:DownArmed = $false; $script:UpArmed = $false
