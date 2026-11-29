@@ -386,9 +386,9 @@ function Show-Menu {
         </StackPanel>
         <StackPanel Orientation="Horizontal" Margin="0,12,0,14">
           <TextBlock x:Name="Dot1" Text="(o) 1 CHECKS" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,26,0" Cursor="Hand"/>
-          <TextBlock x:Name="Dot2" Text="( ) 2 DOWNLOADS" FontSize="18" FontWeight="Bold" Foreground="#AAAAAA" Margin="0,0,26,0" Cursor="Hand"/>
-          <TextBlock x:Name="Dot3" Text="( ) 3 MAP ITEM" FontSize="18" FontWeight="Bold" Foreground="#AAAAAA" Margin="0,0,26,0" Cursor="Hand"/>
-          <TextBlock x:Name="Dot4" Text="( ) 4 VRCHAT" FontSize="18" FontWeight="Bold" Foreground="#AAAAAA" Cursor="Hand"/>
+          <TextBlock x:Name="Dot2" Text="( ) 2 BUILD" FontSize="18" FontWeight="Bold" Foreground="#AAAAAA" Margin="0,0,26,0" Cursor="Hand"/>
+          <TextBlock x:Name="Dot3" Text="( ) 3 MAP ITEM" Visibility="Collapsed" FontSize="18" FontWeight="Bold" Foreground="#AAAAAA" Margin="0,0,26,0" Cursor="Hand"/>
+          <TextBlock x:Name="Dot4" Text="( ) 4 VRCHAT" Visibility="Collapsed" FontSize="18" FontWeight="Bold" Foreground="#AAAAAA" Cursor="Hand"/>
         </StackPanel>
         <Rectangle Height="3" Fill="#55FFFF"/>
       </StackPanel>
@@ -409,76 +409,80 @@ function Show-Menu {
           </StackPanel>
           <StackPanel><StackPanel x:Name="Rows1"/><StackPanel x:Name="Rows1b" Margin="0,4,0,0"/></StackPanel>
         </DockPanel>
-        <DockPanel x:Name="Slide2" Visibility="Collapsed" Margin="4,8,4,0">
-          <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <Button x:Name="TwoDown" Content="2-CLICK DOWNLOAD - click 1 of 2" Style="{DynamicResource Px}" FontSize="26" Padding="26,10" HorizontalAlignment="Left" Margin="0" IsEnabled="False"/>
-            <TextBlock x:Name="Links" FontSize="14" Foreground="#AAAAAA" Margin="0,4,0,0" TextWrapping="Wrap"/>
-          </StackPanel>
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-            <Button x:Name="Sync" Content="SYNC ASSETS" Style="{DynamicResource Px}" Margin="0"/>
-            <Button x:Name="Download" Content="DOWNLOAD AVATARS" Style="{DynamicResource Px}"/>
-            <Button x:Name="Pair" Content="PAIR" Style="{DynamicResource Px}" Margin="0"/>
-            <Button x:Name="Get" Content="GET" Style="{DynamicResource Px}" Visibility="Collapsed"/>
-            <Button x:Name="Unpack" Content="UNPACK" Style="{DynamicResource Px}" Visibility="Collapsed" Margin="0"/>
-            <TextBlock x:Name="Flash" Text="  [v] SYNCED" FontSize="26" FontWeight="Bold" Foreground="#55FF55" Opacity="0" VerticalAlignment="Center"/>
-          </StackPanel>
-          <TextBlock DockPanel.Dock="Top" x:Name="PairCode" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" Margin="0,8,0,0" TextWrapping="Wrap"/>
-          <DockPanel DockPanel.Dock="Top" Margin="0,8,0,0">
-            <Button x:Name="Run" DockPanel.Dock="Right" Content="RUN" Style="{DynamicResource Px}" Margin="8,0,0,0" Padding="22,6"/>
-            <TextBox x:Name="LinkBox" FontSize="14" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" BorderThickness="2" CaretBrush="#FFFFFF" Padding="4" VerticalContentAlignment="Center"/>
-          </DockPanel>
-          <TextBlock DockPanel.Dock="Top" x:Name="LinkHint" Text="Pick your zips in the Drive folder, paste the link here, press RUN." FontSize="14" Foreground="#AAAAAA" Margin="0,3,0,0"/>
-          <Grid DockPanel.Dock="Top" x:Name="FetchBox" Height="16" Margin="0,6,0,0"><Border BorderBrush="#FFFFFF" BorderThickness="2"/><Border x:Name="FetchFill" Background="#55FFFF" HorizontalAlignment="Left" Width="0" Margin="2"/></Grid>
-          <TextBlock DockPanel.Dock="Top" x:Name="FetchText" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" Margin="0,3,0,0" TextWrapping="Wrap"/>
-          <Border DockPanel.Dock="Bottom" x:Name="UpTile" Visibility="Collapsed" BorderBrush="#FFFF55" BorderThickness="3" Background="#000000" Margin="0,8,0,0" Padding="10,6">
-            <DockPanel>
-              <Button x:Name="UpGo" DockPanel.Dock="Right" Content="CONTINUE" Style="{DynamicResource Px}"/>
-              <StackPanel>
-                <TextBlock Text="LOG INTO VRCHAT TO CONTINUE" FontSize="18" FontWeight="Bold" Foreground="#FFFF55"/>
-                <TextBlock x:Name="UpCheck" FontSize="14" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,2,0,2"/>
-                <TextBlock Text="You sign in yourself. This launcher never asks for your password." FontSize="14" Foreground="#AAAAAA" TextWrapping="Wrap"/>
-              </StackPanel>
-            </DockPanel>
-          </Border>
-          <Grid DockPanel.Dock="Top" x:Name="ResultBox" Visibility="Collapsed" Margin="0,8,0,0">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="184"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <Border BorderBrush="#55FFFF" BorderThickness="2" Width="176" Height="100" HorizontalAlignment="Left"><Image x:Name="FeatureImg" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/></Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock x:Name="ResultText" FontSize="18" FontWeight="Bold" Foreground="#55FF55" TextWrapping="Wrap" Margin="0,0,0,8"/>
-              <Button x:Name="Upload" Content="2-CLICK UPLOAD - click 1 of 2" Style="{DynamicResource Px}" IsEnabled="False" HorizontalAlignment="Left" Margin="0"/>
+        <Grid x:Name="Build" Visibility="Collapsed" Margin="4,10,4,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Grid Grid.Column="0">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <StackPanel Grid.Row="0" Margin="0,0,0,8">
+              <TextBlock Text="DIALS" FontSize="14" Foreground="#AAAAAA" Margin="3,0,0,2"/>
+              <UniformGrid Rows="1" Columns="3">
+                <Button x:Name="TabA" Content="A  GET" Style="{DynamicResource Px}" FontSize="18" Margin="3" Padding="0,6"/>
+                <Button x:Name="TabB" Content="B  MAP" Style="{DynamicResource Px}" FontSize="18" Margin="3" Padding="0,6"/>
+                <Button x:Name="TabC" Content="C  SEND" Style="{DynamicResource Px}" FontSize="18" Margin="3" Padding="0,6"/>
+              </UniformGrid>
             </StackPanel>
+            <Grid Grid.Row="1">
+              <UniformGrid x:Name="TilesA" Rows="2" Columns="2" Visibility="Collapsed">
+                <Button x:Name="Pair" Content="PAIR" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
+                <Button x:Name="Download" Content="STORE" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
+                <Button x:Name="Sync" Content="SYNC" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
+                <Button x:Name="Run" Content="RUN" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
+              </UniformGrid>
+              <UniformGrid x:Name="TilesB" Rows="2" Columns="2" Visibility="Collapsed">
+                <Button x:Name="MapOwn" Content="MY AVI" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
+                <Button x:Name="UCheck" Content="CHECK" Style="{DynamicResource Px}" FontSize="18" Margin="3" IsEnabled="False"/>
+                <Button x:Name="Approve" Content="APPROVE" Style="{DynamicResource Px}" FontSize="18" Margin="3" IsEnabled="False"/>
+                <Border BorderBrush="#55FFFF" BorderThickness="2" Margin="3" Padding="10"><TextBlock x:Name="TileBInfo" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap" VerticalAlignment="Center"/></Border>
+              </UniformGrid>
+              <UniformGrid x:Name="TilesC" Rows="2" Columns="2" Visibility="Collapsed">
+                <Button x:Name="Upload" Content="UPLOAD 1/2" Style="{DynamicResource Px}" FontSize="18" Margin="3" IsEnabled="False"/>
+                <Button x:Name="OpenHub" Content="HUB" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
+                <Button x:Name="OpenVrc" Content="MY AVATARS" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
+                <Border BorderBrush="#55FFFF" BorderThickness="2" Margin="3" Padding="10"><TextBlock x:Name="UpCheck" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap" VerticalAlignment="Center" Text="UPLOAD 1/2 checks what is ready"/></Border>
+              </UniformGrid>
+            </Grid>
           </Grid>
-          <StackPanel DockPanel.Dock="Top" x:Name="Catalog" Margin="0,8,0,0" Visibility="Collapsed"/>
-          <TextBlock DockPanel.Dock="Top" x:Name="SyncWhere" FontSize="14" Foreground="#AAAAAA" Margin="0,8,0,4"/>
-          <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="SyncList"/></ScrollViewer>
-        </DockPanel>
-        <Grid x:Name="Slide3" Visibility="Collapsed" Margin="4,8,4,0">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <DockPanel Grid.Column="0">
-            <TextBlock DockPanel.Dock="Top" Text="YOUR AVATAR" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,0,0,4"/>
-            <Button DockPanel.Dock="Top" x:Name="MapOwn" Content="MAP TO YOUR OWN AVI" Style="{DynamicResource Px}" Margin="0,0,0,6" FontSize="14"/>
-            <ListBox DockPanel.Dock="Top" x:Name="AviList" Height="96" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="14"/>
-            <TextBlock DockPanel.Dock="Top" Text="BODY PART" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,10,0,4"/>
-            <ComboBox DockPanel.Dock="Top" x:Name="PartPick" FontSize="14"/>
-            <TextBlock DockPanel.Dock="Top" Text="ITEM" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,10,0,4"/>
-            <ListBox x:Name="ItemList" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="14"/>
-          </DockPanel>
-          <DockPanel Grid.Column="2">
-            <TextBlock DockPanel.Dock="Top" Text="MAP CHECK" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,0,0,4"/>
-            <StackPanel DockPanel.Dock="Top" x:Name="MapRows"/>
-            <Button DockPanel.Dock="Top" x:Name="UCheck" Content="RUN UNITY CHECK" Style="{DynamicResource Px}" Margin="0,8,0,0" IsEnabled="False" HorizontalAlignment="Left"/>
-            <Button DockPanel.Dock="Top" x:Name="Approve" Content="APPROVE AND OPEN UNITY" Style="{DynamicResource Px}" Margin="0,8,0,6" IsEnabled="False" HorizontalAlignment="Left"/>
-            <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="MapSteps" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap"/></ScrollViewer>
-          </DockPanel>
+          <Border Grid.Column="2" BorderBrush="#55FFFF" BorderThickness="2" Padding="10">
+            <Grid>
+              <DockPanel x:Name="Slide2" Visibility="Collapsed">
+                <Button DockPanel.Dock="Top" x:Name="TwoDown" Content="2-CLICK DOWNLOAD 1/2" Style="{DynamicResource Px}" FontSize="18" Padding="0,10" Margin="0,0,0,6" IsEnabled="False"/>
+                <TextBlock DockPanel.Dock="Top" x:Name="Links" FontSize="14" Foreground="#AAAAAA" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <TextBlock DockPanel.Dock="Top" x:Name="PairCode" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <TextBox DockPanel.Dock="Top" x:Name="LinkBox" FontSize="14" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" BorderThickness="2" CaretBrush="#FFFFFF" Padding="4" VerticalContentAlignment="Center"/>
+                <TextBlock DockPanel.Dock="Top" x:Name="LinkHint" Visibility="Collapsed"/>
+                <Grid DockPanel.Dock="Top" x:Name="FetchBox" Height="16" Margin="0,6,0,0"><Border BorderBrush="#FFFFFF" BorderThickness="2"/><Border x:Name="FetchFill" Background="#55FFFF" HorizontalAlignment="Left" Width="0" Margin="2"/></Grid>
+                <TextBlock DockPanel.Dock="Top" x:Name="FetchText" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,2,0,0">
+                  <Button x:Name="Get" Content="GET" Style="{DynamicResource Px}" Visibility="Collapsed"/>
+                  <Button x:Name="Unpack" Content="UNPACK" Style="{DynamicResource Px}" Visibility="Collapsed" Margin="0"/>
+                  <TextBlock x:Name="Flash" Text="[v] SYNCED" FontSize="18" FontWeight="Bold" Foreground="#55FF55" Opacity="0"/>
+                </StackPanel>
+                <Border DockPanel.Dock="Top" x:Name="UpTile" Visibility="Collapsed" Height="0"><Button x:Name="UpGo" Content="CONTINUE" Style="{DynamicResource Px}"/></Border>
+                <Grid DockPanel.Dock="Top" x:Name="ResultBox" Visibility="Collapsed" Margin="0,6,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="132"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Border BorderBrush="#55FFFF" BorderThickness="2" Width="124" Height="70" HorizontalAlignment="Left"><Image x:Name="FeatureImg" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/></Border>
+                  <TextBlock Grid.Column="1" x:Name="ResultText" FontSize="14" FontWeight="Bold" Foreground="#55FF55" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </Grid>
+                <TextBlock DockPanel.Dock="Bottom" x:Name="SyncWhere" FontSize="14" Foreground="#AAAAAA" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,6,0,0"><StackPanel><StackPanel x:Name="Catalog" Visibility="Collapsed"/><StackPanel x:Name="SyncList"/></StackPanel></ScrollViewer>
+              </DockPanel>
+              <DockPanel x:Name="Slide3" Visibility="Collapsed">
+                <TextBlock DockPanel.Dock="Top" Text="AVATAR" FontSize="14" FontWeight="Bold" Foreground="#FFFF55"/>
+                <ListBox DockPanel.Dock="Top" x:Name="AviList" Height="76" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="14"/>
+                <TextBlock DockPanel.Dock="Top" Text="PART" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" Margin="0,6,0,0"/>
+                <ComboBox DockPanel.Dock="Top" x:Name="PartPick" FontSize="14"/>
+                <TextBlock DockPanel.Dock="Top" Text="ITEM" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" Margin="0,6,0,0"/>
+                <ListBox DockPanel.Dock="Top" x:Name="ItemList" Height="76" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="14"/>
+                <StackPanel DockPanel.Dock="Top" x:Name="MapRows" Margin="0,6,0,0"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="MapSteps" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap"/></ScrollViewer>
+              </DockPanel>
+              <StackPanel x:Name="Slide4" Visibility="Collapsed">
+                <TextBlock Text="2-CLICK UPLOAD" FontSize="18" FontWeight="Bold" Foreground="#FFFF55"/>
+                <TextBlock x:Name="Slide4Text" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Grid>
+          </Border>
         </Grid>
-        <StackPanel x:Name="Slide4" Visibility="Collapsed" Margin="4,12,4,0">
-          <TextBlock Text="LOG INTO VRCHAT TO CONTINUE" FontSize="26" FontWeight="Bold" Foreground="#FFFF55"/>
-          <TextBlock x:Name="Slide4Text" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,12,0,14"/>
-          <StackPanel Orientation="Horizontal">
-            <Button x:Name="OpenHub" Content="OPEN UNITY HUB" Style="{DynamicResource Px}" Margin="0,0,10,0"/>
-            <Button x:Name="OpenVrc" Content="OPEN MY VRCHAT AVATARS" Style="{DynamicResource Px}" Margin="0"/>
-          </StackPanel>
-        </StackPanel>
       </Grid>
     </DockPanel>
   </Grid>
@@ -487,7 +491,7 @@ function Show-Menu {
   $w = New-Xaml $x
   $w.Resources.MergedDictionaries.Add((New-Xaml $Styles))
   try { $w.Icon = Img 'waov.ico' } catch { }
-  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','TwoDown','Links','UpCheck','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
+  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
   if (-not $script:HasMap) { $g.Dot3.Visibility = 'Collapsed' }
   $g.Stamp.Text = "v$KitVersion"
   if ($script:UpdateNote -and $script:UpdateNote -ne 'offline') { $g.Stamp.Foreground = '#FFFF55'; $g.StampNote.Text = 'UPDATE AVAILABLE: ' + $script:UpdateNote }
@@ -498,7 +502,7 @@ function Show-Menu {
     $g.Rows1.Children.Clear()
     foreach ($t in $Tools) {
       $ok = [bool]$script:ToolState[$t.Key]
-      $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,6'; $row.LastChildFill = $false
+      $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,4'; $row.MinHeight = 32; $row.LastChildFill = $false
       $mark = New-Object System.Windows.Controls.TextBlock
       $mark.FontSize = 18; $mark.FontWeight = 'Bold'; $mark.Width = 56; $mark.VerticalAlignment = 'Center'
       if ($ok) { $mark.Text = '[v]'; $mark.Foreground = '#55FF55' } else { $mark.Text = '[X]'; $mark.Foreground = '#FF5555' }
@@ -512,13 +516,17 @@ function Show-Menu {
       } else {
         $btn = New-Object System.Windows.Controls.Button
         $btn.Style = $w.FindResource('Px'); $btn.Tag = $t
+        $btn.Width = 32; $btn.Height = 32; $btn.Padding = '0'; $btn.Margin = '0'; $btn.FontSize = 14
         $needHub = ($t.Key -eq 'Unity' -and -not $script:ToolState['UnityHub'])
         $noWinget = (-not (Get-Command winget -ErrorAction SilentlyContinue)) -and $t.Winget
-        if ($needHub) { $btn.Content = 'NEEDS UNITY HUB'; $btn.IsEnabled = $false }
-        elseif ($noWinget -or $script:GetIt[$t.Key]) { $btn.Content = 'GET IT' }
-        else { $btn.Content = 'INSTALL AND CHECK' }
+        $why = 'missing'
+        if ($needHub) { $btn.Content = '--'; $btn.IsEnabled = $false; $why = 'needs Hub' }
+        elseif ($noWinget -or $script:GetIt[$t.Key]) { $btn.Content = 'WEB' }
+        else { $btn.Content = 'GET' }
         $btn.Add_Click({ param($s, $e) Play-Beep; & $installTool $s })
-        [System.Windows.Controls.DockPanel]::SetDock($btn, 'Right'); [void]$row.Children.Add($btn)
+        $st = New-Object System.Windows.Controls.TextBlock; $st.Text = $why; $st.FontSize = 18; $st.Foreground = '#FFFF55'; $st.VerticalAlignment = 'Center'; $st.Margin = '0,0,10,0'
+        [System.Windows.Controls.DockPanel]::SetDock($btn, 'Right'); [System.Windows.Controls.DockPanel]::SetDock($st, 'Right')
+        [void]$row.Children.Add($btn); [void]$row.Children.Add($st)
       }
       [void]$g.Rows1.Children.Add($row)
     }
@@ -527,10 +535,10 @@ function Show-Menu {
     $paired = Test-Path $PairFile
     $srcOk = [bool]($DriveLink -match '^https://drive\.google\.com/')
     foreach ($info in @(
-        @('VRChat Avatar SDK in a project', $sdkOk, 'add an avatar project in the Creator Companion'),
-        @('Paired with waov.art', $paired, 'press PAIR on 2 DOWNLOADS'),
-        @('Avatar source link', $srcOk, 'paste a Drive link on 2 DOWNLOADS'))) {
-      $r = New-Object System.Windows.Controls.DockPanel; $r.Margin = '0,0,0,6'; $r.LastChildFill = $false
+        @('VRChat Avatar SDK', $sdkOk, 'add a project'),
+        @('Paired', $paired, 'pair in BUILD'),
+        @('Avatar source', $srcOk, 'paste link in BUILD'))) {
+      $r = New-Object System.Windows.Controls.DockPanel; $r.Margin = '0,0,0,4'; $r.MinHeight = 32; $r.LastChildFill = $false
       $m = New-Object System.Windows.Controls.TextBlock; $m.FontSize = 18; $m.FontWeight = 'Bold'; $m.Width = 56; $m.VerticalAlignment = 'Center'
       if ($info[1]) { $m.Text = '[v]'; $m.Foreground = '#55FF55' } else { $m.Text = '[X]'; $m.Foreground = '#FF5555' }
       $l = New-Object System.Windows.Controls.TextBlock; $l.Text = $info[0]; $l.FontSize = 18; $l.FontWeight = 'Bold'; $l.Foreground = '#FFFFFF'; $l.VerticalAlignment = 'Center'
@@ -541,8 +549,8 @@ function Show-Menu {
     }
     $miss = @($Tools | Where-Object { -not $script:ToolState[$_.Key] }).Count
     if (-not ($script:QTimer2 -and $script:QTimer2.IsEnabled)) {
-      if ($miss) { $g.Go.IsEnabled = $true; $g.GoText.Text = "$miss missing. Press GO and I install them one after another."; & $setBar 0 '' }
-      else { $g.Go.IsEnabled = $false; $g.GoText.Text = '[v] Everything is installed. Press NEXT.'; & $setBar 1 '' }
+      if ($miss) { $g.Go.IsEnabled = $true; $g.GoText.Text = "$miss missing"; & $setBar 0 '' }
+      else { $g.Go.IsEnabled = $false; $g.GoText.Text = '[v] All set'; & $setBar 1 '' }
     }
     if ($paintDots) { & $paintDots }
   }
@@ -578,13 +586,13 @@ function Show-Menu {
     param($keys)
     if ($script:QTimer2 -and $script:QTimer2.IsEnabled) { return }
     $script:Queue = @($keys | Where-Object { $_ }); $script:QPos = 0; $script:QProc = $null; $script:QFail = @()
-    if (-not $script:Queue.Count) { & $setBar 1 '[v] Everything is already installed.'; return }
+    if (-not $script:Queue.Count) { & $setBar 1 '[v] All set'; return }
     $g.Go.IsEnabled = $false
     $script:QTimer2 = New-Object System.Windows.Threading.DispatcherTimer; $script:QTimer2.Interval = [TimeSpan]::FromSeconds(1)
     $script:QTimer2.Add_Tick({
       $finish = {
         $script:QTimer2.Stop(); $g.Go.IsEnabled = $true
-        if ($script:QFail.Count) { $g.GoText.Text = 'Some tools need the GET IT button: ' + ($script:QFail -join ', ') } else { $g.GoText.Text = '[v] All done. Press NEXT.' }
+        if ($script:QFail.Count) { $g.GoText.Text = 'Some tools need the GET IT button: ' + ($script:QFail -join ', ') } else { $g.GoText.Text = '[v] All set' }
         & $setBar 1 ''; & $render1
       }
       if (-not $script:QProc) {
@@ -614,7 +622,7 @@ function Show-Menu {
   $installTool = {
     param($btn)
     $t = $btn.Tag
-    if ([string]$btn.Content -eq 'GET IT') { Start-Process $t.Page; return }
+    if ([string]$btn.Content -eq 'WEB') { Start-Process $t.Page; return }
     & $runQueue @($t.Key)
   }
 
@@ -672,6 +680,7 @@ function Show-Menu {
     $g.ItemList.Items.Clear(); $script:ItemChoices = @(Get-UnpackedItems)
     foreach ($i in $script:ItemChoices) { [void]$g.ItemList.Items.Add(('{0}   {1}' -f $i.name, $(if ($i.item) { $i.item.bone } else { 'no item.json' }))) }
     if (-not $script:ItemChoices.Count) { [void]$g.ItemList.Items.Add('no items yet: GET, then UNPACK') }
+    $g.TileBInfo.Text = ("AVATARS {0}`nITEMS {1}" -f $script:AviChoices.Count, $script:ItemChoices.Count)
   }
   $render3 = {
     $g.MapRows.Children.Clear(); $g.Approve.IsEnabled = $false
@@ -759,44 +768,43 @@ function Show-Menu {
     }
     return $false
   }
-  $dotNames = @('1 CHECKS', '2 DOWNLOADS', '3 MAP ITEM', '4 VRCHAT')
   $paintDots = {
-    $dots = @($g.Dot1, $g.Dot2, $g.Dot3, $g.Dot4)
-    for ($i = 0; $i -lt 4; $i++) {
-      $n = $i + 1; $ok = & $reachable $n
-      $done = switch ($n) { 1 { [bool](& $allGreen) } 2 { [bool]$script:Ready4 } 3 { [bool]$script:MapDone } default { $false } }
-      if ($n -eq $script:Slide) { $mark = '(o) '; $col = '#FFFFFF' }
-      elseif ($done) { $mark = '[v] '; $col = '#55FF55' }
-      elseif ($ok) { $mark = '( ) '; $col = '#AAAAAA' }
-      else { $mark = '( ) '; $col = '#666666' }
-      $dots[$i].Text = $mark + $dotNames[$i]; $dots[$i].Foreground = $col
-      $dots[$i].Cursor = $(if ($ok) { 'Hand' } else { 'Arrow' })
-    }
+    $ok2 = [bool](& $reachable 2)
+    if ($script:Slide -eq 1) { $m1 = '(o) '; $c1 = '#FFFFFF' } elseif (& $allGreen) { $m1 = '[v] '; $c1 = '#55FF55' } else { $m1 = '( ) '; $c1 = '#AAAAAA' }
+    $g.Dot1.Text = $m1 + '1 CHECKS'; $g.Dot1.Foreground = $c1
+    if ($script:Slide -ge 2) { $m2 = '(o) '; $c2 = '#FFFFFF' } elseif ($script:Ready4) { $m2 = '[v] '; $c2 = '#55FF55' } elseif ($ok2) { $m2 = '( ) '; $c2 = '#AAAAAA' } else { $m2 = '( ) '; $c2 = '#666666' }
+    $g.Dot2.Text = $m2 + '2 BUILD'; $g.Dot2.Foreground = $c2
+    $g.Dot2.Cursor = $(if ($ok2) { 'Hand' } else { 'Arrow' })
+    $g.TabA.IsEnabled = $ok2; $g.TabB.IsEnabled = [bool](& $reachable 3); $g.TabC.IsEnabled = [bool](& $reachable 4)
   }
   $go = {
     param([int]$n)
     if ($n -lt 1) { $n = 1 }; if ($n -gt 4) { $n = 4 }
     if (-not (& $reachable $n)) { return }
     $script:Slide = $n
-    $slides = @($g.Slide1, $g.Slide2, $g.Slide3, $g.Slide4)
-    for ($i = 0; $i -lt 4; $i++) { if ($i + 1 -eq $n) { $slides[$i].Visibility = 'Visible' } else { $slides[$i].Visibility = 'Collapsed' } }
+    $g.Slide1.Visibility = $(if ($n -eq 1) { 'Visible' } else { 'Collapsed' })
+    $g.Build.Visibility = $(if ($n -ge 2) { 'Visible' } else { 'Collapsed' })
+    $pan = @($g.Slide2, $g.Slide3, $g.Slide4); $til = @($g.TilesA, $g.TilesB, $g.TilesC); $tab = @($g.TabA, $g.TabB, $g.TabC)
+    for ($i = 0; $i -lt 3; $i++) {
+      $on = ($n -eq $i + 2)
+      $v = $(if ($on) { 'Visible' } else { 'Collapsed' })
+      $pan[$i].Visibility = $v; $til[$i].Visibility = $v
+      $tab[$i].Background = $(if ($on) { '#FFFF55' } else { '#AAAAAA' })
+    }
     & $paintDots
-    $hasNext = $false; for ($m = $n + 1; $m -le 4; $m++) { if (& $reachable $m) { $hasNext = $true; break } }
-    if ($n -eq 1 -or $hasNext) { $g.Next.Visibility = 'Visible' } else { $g.Next.Visibility = 'Collapsed' }
-    if ($n -gt 1) { $g.Back.Visibility = 'Visible' } else { $g.Back.Visibility = 'Collapsed' }
-    if ($n -eq 1) { $g.Recheck.Visibility = 'Visible' } else { $g.Recheck.Visibility = 'Collapsed' }
+    $g.Next.Visibility = $(if ($n -eq 1) { 'Visible' } else { 'Collapsed' })
+    $g.Back.Visibility = $(if ($n -gt 1) { 'Visible' } else { 'Collapsed' })
+    $g.Recheck.Visibility = $(if ($n -eq 1) { 'Visible' } else { 'Collapsed' })
     if ($n -eq 3) { & $fillLists; & $render3 }
     if ($n -eq 4) {
-      $g.Slide4Text.Text = "1  Open Unity 2022.3 with your avatar project (OPEN UNITY HUB).`n2  Bring your asset in, then open VRChat SDK > Show Control Panel.`n3  Sign in to VRChat yourself in that panel. We never see or ask for your password.`n4  Open the Builder tab, check the rank, then click Build and Publish yourself.`n5  Press OPEN MY VRCHAT AVATARS to see it on your account."
+      $g.Upload.IsEnabled = [bool]$script:Ready4
+      $g.Slide4Text.Text = "1  Open Unity 2022.3 with your avatar project (HUB).`n2  Open VRChat SDK > Show Control Panel.`n3  Sign in to VRChat yourself. We never see your password.`n4  Builder tab, then Build and Publish yourself.`n5  MY AVATARS shows it on your account."
     }
   }
-  $g.Next.Add_Click({
-    Play-Beep; if ($script:Slide -eq 1) { $script:Skip1 = $true }
-    for ($m = $script:Slide + 1; $m -le 4; $m++) { if (& $reachable $m) { & $go $m; break } }
-  })
-  $g.Back.Add_Click({ Play-Beep; for ($m = $script:Slide - 1; $m -ge 1; $m--) { if (& $reachable $m) { & $go $m; break } } })
+  $g.Next.Add_Click({ Play-Beep; $script:Skip1 = $true; & $go 2 })
+  $g.Back.Add_Click({ Play-Beep; & $go 1 })
   $g.Dot1.Add_MouseLeftButtonUp({ Play-Beep; & $go 1 }); $g.Dot2.Add_MouseLeftButtonUp({ Play-Beep; & $go 2 })
-  $g.Dot3.Add_MouseLeftButtonUp({ Play-Beep; & $go 3 }); $g.Dot4.Add_MouseLeftButtonUp({ Play-Beep; & $go 4 })
+  $g.TabA.Add_Click({ Play-Beep; & $go 2 }); $g.TabB.Add_Click({ Play-Beep; & $go 3 }); $g.TabC.Add_Click({ Play-Beep; & $go 4 })
   $g.Recheck.Add_Click({ Play-Beep; [void](Step-Check); & $render1 })
   $g.Go.Add_Click({ Play-Beep; & $runQueue @($Tools | Where-Object { -not $script:ToolState[$_.Key] } | ForEach-Object { $_.Key }) })
   # SYNC also CATCHES (2026-11-14): after a Google Drive download the script has a break (the browser saves the zip).
@@ -984,7 +992,7 @@ function Show-Menu {
     if (-not (Test-Path $FetchPy)) { & $fetchFail 'drive-fetch.py is missing from this kit' 'WAOV-E77'; return }
     New-Item -ItemType Directory -Path $AppRoot -Force | Out-Null
     if (Test-Path $StatusFile) { Remove-Item $StatusFile -Force -ErrorAction SilentlyContinue }
-    $g.Run.IsEnabled = $false; $g.ResultBox.Visibility = 'Collapsed'; $g.Upload.IsEnabled = $false; $g.UpTile.Visibility = 'Collapsed'; $g.Upload.Content = '2-CLICK UPLOAD - click 1 of 2'; $script:UpArmed = $false
+    $g.Run.IsEnabled = $false; $g.ResultBox.Visibility = 'Collapsed'; $g.Upload.IsEnabled = $false; $g.UpTile.Visibility = 'Collapsed'; $g.Upload.Content = 'UPLOAD 1/2'; $script:UpArmed = $false
     $g.FetchText.Foreground = '#FFFF55'; $g.FetchText.Text = 'starting ...'; & $setFetchBar 0.02; $script:FetchFinished = $false
     $script:FetchProc = Start-Process -FilePath $py -ArgumentList @(('"' + $FetchPy + '"'), '--link', ('"' + $link + '"'), '--assets', ('"' + $AssetsRoot + '"'), '--status', ('"' + $StatusFile + '"'), '--kit', $KitVersion) -PassThru -WindowStyle Hidden
     Write-Log 'WAOV-I60' 'drive run started'
@@ -1013,15 +1021,15 @@ function Show-Menu {
     $script:FetchTimer.Start()
   })
   # 2-CLICK DOWNLOAD: click 1 arms (sends nothing), click 2 is the go and runs the same RUN as before. Needs a paired PC.
-  $g.Links.Text = "Store and pairing: waov.art/perk-center#store  |  Sticker and emoji zips: waov.art/stuff"
+  $g.Links.Text = "Store and pairing: waov.art/perk-center#store`nSticker and emoji zips: waov.art/stuff"
   $g.TwoDown.IsEnabled = (Test-Path $PairFile)
-  if (-not $g.TwoDown.IsEnabled) { $g.TwoDown.Content = '2-CLICK DOWNLOAD - press PAIR first' }
+  if (-not $g.TwoDown.IsEnabled) { $g.TwoDown.Content = '2-CLICK DOWNLOAD - PAIR FIRST' }
   $script:DownArmed = $false; $script:UpArmed = $false
-  $downReset = { $script:DownArmed = $false; if ($g.TwoDown.IsEnabled) { $g.TwoDown.Content = '2-CLICK DOWNLOAD - click 1 of 2' } }
+  $downReset = { $script:DownArmed = $false; if ($g.TwoDown.IsEnabled) { $g.TwoDown.Content = '2-CLICK DOWNLOAD 1/2' } }
   $g.TwoDown.Add_Click({
     Play-Beep
     if (-not $script:DownArmed) {
-      $script:DownArmed = $true; $g.TwoDown.Content = 'CLICK AGAIN TO DOWNLOAD - click 2 of 2'
+      $script:DownArmed = $true; $g.TwoDown.Content = 'CONFIRM DOWNLOAD 2/2'
       if ($script:DownTimer) { $script:DownTimer.Stop() }
       $script:DownTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:DownTimer.Interval = [TimeSpan]::FromSeconds(8)
       $script:DownTimer.Add_Tick({ $script:DownTimer.Stop(); & $downReset }); $script:DownTimer.Start()
@@ -1039,17 +1047,17 @@ function Show-Menu {
       $script:UpArmed = $true
       $sdk = [bool]($script:HasMap -and @(Get-AvatarChoices | Where-Object { $_.from -eq 'VCC' }).Count)
       $lines = @(
-        $(if ($script:ToolState['Unity']) { '[v] Unity 2022.3.22f1' } else { '[X] Unity 2022.3.22f1 is missing: go to 1 CHECKS and press GO' }),
-        $(if ($script:ToolState['CreatorCompanion']) { '[v] VRChat Creator Companion' } else { '[X] VRChat Creator Companion is missing: go to 1 CHECKS and press GO' }),
-        $(if ($sdk) { '[v] An avatar project with the VRChat SDK' } else { '[X] No avatar project with the VRChat SDK yet: add one in the Creator Companion' }))
-      $g.UpCheck.Text = ($lines -join "`n"); $g.UpTile.Visibility = 'Visible'
-      $g.Upload.Content = 'CLICK AGAIN FOR THE STEPS - click 2 of 2'
+        $(if ($script:ToolState['Unity']) { '[v] Unity' } else { '[X] Unity' }),
+        $(if ($script:ToolState['CreatorCompanion']) { '[v] VCC' } else { '[X] VCC' }),
+        $(if ($sdk) { '[v] SDK project' } else { '[X] SDK project' }))
+      $g.UpCheck.Text = ($lines -join "`n")
+      $g.Upload.Content = 'UPLOAD 2/2'
       Write-Log 'WAOV-I62' 'upload click 1: readiness shown, buyer signs in to VRChat themselves'
       return
     }
-    $script:UpArmed = $false; $g.Upload.Content = '2-CLICK UPLOAD - click 1 of 2'
-    Write-Log 'WAOV-I64' 'upload click 2: opening the sign-in and publish steps'
-    & $go 4
+    $script:UpArmed = $false; $g.Upload.Content = 'UPLOAD 1/2'
+    Write-Log 'WAOV-I64' 'upload click 2: opening Unity Hub, buyer signs in and publishes themselves'
+    $h = Get-HubExe; if ($h) { Start-Process $h } else { Start-Process 'https://unity.com/download' }
   })
   $g.UpGo.Add_Click({ Play-Beep; & $go 4 })
   $g.OpenHub.Add_Click({ Play-Beep; $h = Get-HubExe; if ($h) { Start-Process $h } else { Start-Process 'https://unity.com/download' } })
