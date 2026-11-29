@@ -556,7 +556,7 @@ function Show-Menu {
     $miss = @($Tools | Where-Object { -not $script:ToolState[$_.Key] }).Count
     if (-not ($script:QTimer2 -and $script:QTimer2.IsEnabled)) {
       if ($miss) { $g.Go.IsEnabled = $true; $g.GoText.Text = "$miss missing"; & $setBar 0 '' }
-      else { $g.Go.IsEnabled = $false; $g.GoText.Text = '[v] All set'; & $setBar 1 '' }
+      else { $g.Go.IsEnabled = $true; $g.GoText.Text = '[v] All set'; & $setBar 1 '' }
     }
     if ($paintDots) { & $paintDots }
   }
@@ -843,7 +843,12 @@ function Show-Menu {
   $g.Dot1.Add_MouseLeftButtonUp({ Play-Beep; & $go 1 }); $g.Dot2.Add_MouseLeftButtonUp({ Play-Beep; & $go 2 })
   $g.TabA.Add_Click({ Play-Beep; & $go 2 }); $g.TabB.Add_Click({ Play-Beep; & $go 3 }); $g.TabC.Add_Click({ Play-Beep; & $go 4 })
   $g.Recheck.Add_Click({ Play-Beep; [void](Step-Check); & $render1 })
-  $g.Go.Add_Click({ Play-Beep; & $runQueue @($Tools | Where-Object { -not $script:ToolState[$_.Key] } | ForEach-Object { $_.Key }) })
+  # GO installs what is missing; when everything is ready it takes you on to BUILD
+  $g.Go.Add_Click({
+    Play-Beep
+    $keys = @($Tools | Where-Object { -not $script:ToolState[$_.Key] } | ForEach-Object { $_.Key })
+    if ($keys.Count) { & $runQueue $keys } else { $script:Skip1 = $true; & $go 2 }
+  })
   # SYNC also CATCHES (2026-11-14): after a Google Drive download the script has a break (the browser saves the zip).
   # SYNC looks in Downloads for zips named like our assets (AVI-/ITE-/WOR- codes, or a store name from the list)
   # and COPIES each into the right WAOV folder. The Downloads file is left alone; a zip already there is skipped.
