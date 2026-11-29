@@ -405,7 +405,7 @@ function Show-Menu {
               <Button x:Name="Go" DockPanel.Dock="Left" Content="GO" Style="{DynamicResource Px}" Margin="0,0,14,0" FontSize="18" Padding="30,6"/>
               <TextBlock x:Name="GoText" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" VerticalAlignment="Center" TextWrapping="Wrap"/>
             </DockPanel>
-            <Grid x:Name="BarBox" Height="24" Margin="0,8,0,0"><Border BorderBrush="#FFFFFF" BorderThickness="3"/><Border x:Name="BarFill" Background="#55FF55" HorizontalAlignment="Left" Width="0" Margin="3"/></Grid>
+            <Grid x:Name="BarBox" Visibility="Collapsed" Height="24" Margin="0,8,0,0"><Border BorderBrush="#FFFFFF" BorderThickness="3"/><Border x:Name="BarFill" Background="#55FF55" HorizontalAlignment="Left" Width="0" Margin="3"/></Grid>
           </StackPanel>
           <StackPanel><StackPanel x:Name="Rows1"/><StackPanel x:Name="Rows1b" Margin="0,4,0,0"/></StackPanel>
         </DockPanel>
