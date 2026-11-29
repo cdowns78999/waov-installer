@@ -769,8 +769,8 @@ function Show-Menu {
     switch ($n) {
       1 { return $true }
       2 { return [bool]((& $allGreen) -or $script:Skip1) }
-      3 { return [bool]($script:HasMap -and ((& $allGreen) -or $script:Skip1) -and (@(Get-UnpackedItems).Count -gt 0)) }
-      4 { return [bool]$script:Ready4 }
+      3 { return [bool]($script:HasMap -and ((& $allGreen) -or $script:Skip1)) }
+      4 { return [bool]((& $allGreen) -or $script:Skip1) }
     }
     return $false
   }
