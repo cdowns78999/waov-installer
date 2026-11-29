@@ -448,7 +448,10 @@ function Show-Menu {
                 <Button DockPanel.Dock="Top" x:Name="TwoDown" Content="2-CLICK DOWNLOAD 1/2" Style="{DynamicResource Px}" FontSize="18" Padding="0,10" Margin="0,0,0,6" IsEnabled="False"/>
                 <TextBlock DockPanel.Dock="Top" x:Name="Links" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,0,0,6"/>
                 <TextBlock DockPanel.Dock="Top" x:Name="PairCode" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                <TextBox DockPanel.Dock="Top" x:Name="LinkBox" FontSize="18" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" BorderThickness="2" CaretBrush="#FFFFFF" Padding="4" VerticalContentAlignment="Center"/>
+                <DockPanel DockPanel.Dock="Top">
+                  <Button DockPanel.Dock="Right" x:Name="FindDrive" Content="FIND" Style="{DynamicResource Px}" FontSize="14" Width="56" Padding="0" Margin="6,0,0,0"/>
+                  <TextBox x:Name="LinkBox" FontSize="18" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" BorderThickness="2" CaretBrush="#FFFFFF" Padding="4" VerticalContentAlignment="Center"/>
+                </DockPanel>
                 <TextBlock DockPanel.Dock="Top" x:Name="LinkHint" Visibility="Collapsed"/>
                 <Grid DockPanel.Dock="Top" x:Name="FetchBox" Height="16" Margin="0,6,0,0"><Border BorderBrush="#FFFFFF" BorderThickness="2"/><Border x:Name="FetchFill" Background="#55FFFF" HorizontalAlignment="Left" Width="0" Margin="2"/></Grid>
                 <TextBlock DockPanel.Dock="Top" x:Name="FetchText" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,4,0,0" TextWrapping="Wrap"/>
@@ -491,7 +494,7 @@ function Show-Menu {
   $w = New-Xaml $x
   $w.Resources.MergedDictionaries.Add((New-Xaml $Styles))
   try { $w.Icon = Img 'waov.ico' } catch { }
-  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
+  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','FindDrive','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
   if (-not $script:HasMap) { $g.Dot3.Visibility = 'Collapsed' }
   $g.Stamp.Text = "v$KitVersion"
   if ($script:UpdateNote -and $script:UpdateNote -ne 'offline') { $g.Stamp.Foreground = '#FFFF55'; $g.StampNote.Text = 'UPDATE AVAILABLE: ' + $script:UpdateNote }
@@ -535,11 +538,9 @@ function Show-Menu {
     $g.Rows1b.Children.Clear()
     $sdkOk = [bool]($script:HasMap -and @(Get-AvatarChoices | Where-Object { $_.from -eq 'VCC' }).Count)
     $paired = Test-Path $PairFile
-    $srcOk = [bool]($DriveLink -match '^https://drive\.google\.com/')
     foreach ($info in @(
         @('VRChat Avatar SDK', $sdkOk, 'add a project'),
-        @('Paired', $paired, 'pair in BUILD'),
-        @('Avatar source', $srcOk, 'paste link in BUILD', 'FIND'))) {
+        @('Paired', $paired, 'pair in BUILD'))) {
       $r = New-Object System.Windows.Controls.DockPanel; $r.Margin = '0,0,0,4'; $r.MinHeight = 32; $r.LastChildFill = $false
       $m = New-Object System.Windows.Controls.TextBlock; $m.FontSize = 18; $m.FontWeight = 'Bold'; $m.Width = 56; $m.VerticalAlignment = 'Center'
       if ($info[1]) { $m.Text = '[v]'; $m.Foreground = '#55FF55' } else { $m.Text = '[X]'; $m.Foreground = '#FF5555' }
@@ -548,15 +549,8 @@ function Show-Menu {
       if ($info[1]) { $h.Text = 'ready'; $h.Foreground = '#55FF55' } else { $h.Text = $info[2]; $h.Foreground = '#FFFF55' }
       [System.Windows.Controls.DockPanel]::SetDock($m, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($l, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($h, 'Right')
       [void]$r.Children.Add($m); [void]$r.Children.Add($l)
-      if ($info.Count -gt 3) {
-        $fb = New-Object System.Windows.Controls.Button; $fb.Style = $w.FindResource('Px'); $fb.Content = $info[3]
-        $fb.Width = 40; $fb.Height = 32; $fb.Padding = '0'; $fb.Margin = '0'; $fb.FontSize = 14
-        $fb.Add_Click({ Play-Beep; Start-Process $(if ($DriveLink -match '^https://drive\.google\.com/') { $DriveLink } else { 'https://drive.google.com/drive/search?q=AVI-' }); Write-Log 'WAOV-I65' 'search drive opened in the browser' })
-        [System.Windows.Controls.DockPanel]::SetDock($fb, 'Right'); [void]$r.Children.Add($fb)
-      } else {
-        $slot = New-Object System.Windows.Controls.Border; $slot.Width = 40
-        [System.Windows.Controls.DockPanel]::SetDock($slot, 'Right'); [void]$r.Children.Add($slot)
-      }
+      $slot = New-Object System.Windows.Controls.Border; $slot.Width = 40
+      [System.Windows.Controls.DockPanel]::SetDock($slot, 'Right'); [void]$r.Children.Add($slot)
       [void]$r.Children.Add($h); [void]$g.Rows1b.Children.Add($r)
     }
     $miss = @($Tools | Where-Object { -not $script:ToolState[$_.Key] }).Count
@@ -1102,6 +1096,7 @@ function Show-Menu {
     Write-Log 'WAOV-I64' 'upload click 2: opening Unity Hub, buyer signs in and publishes themselves'
     $h = Get-HubExe; if ($h) { Start-Process $h } else { Start-Process 'https://unity.com/download' }
   })
+  $g.FindDrive.Add_Click({ Play-Beep; Start-Process $(if ($DriveLink -match '^https://drive\.google\.com/') { $DriveLink } else { 'https://drive.google.com/drive/search?q=AVI-' }); Write-Log 'WAOV-I65' 'search drive opened in the browser' })
   $g.UpGo.Add_Click({ Play-Beep; & $go 4 })
   $g.OpenHub.Add_Click({ Play-Beep; $h = Get-HubExe; if ($h) { Start-Process $h } else { Start-Process 'https://unity.com/download' } })
   $g.OpenVrc.Add_Click({ Play-Beep; Start-Process 'https://vrchat.com/home/avatars' })
