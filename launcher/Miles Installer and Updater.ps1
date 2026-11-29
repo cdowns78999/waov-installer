@@ -56,6 +56,8 @@ if ($ZipRootOverride) { $ZipRoot = $ZipRootOverride }   # set when an older kit 
 if (-not $AppRoot) { $AppRoot = Join-Path $env:LOCALAPPDATA 'WAOV' }
 if (-not $DocsRoot) { $DocsRoot = [Environment]::GetFolderPath('MyDocuments') }
 $AssetsRoot = Join-Path $DocsRoot 'WAOV assets'
+$PairFile = Join-Path $AppRoot 'pair.json'
+$PairApi = $(if ($PairApiOverride) { $PairApiOverride } else { 'https://waov.art/.netlify/functions/widget-pair' })
 $Sub = [ordered]@{ AVI = 'WAOV avatars'; ITE = 'WAOV items'; WOR = 'WAOV worlds' }
 $NamePattern = '^(AVI|ITE|WOR)-0[12][123]00-\d{8}-\d{4}'
 $Simulated = @($Simulate -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -169,6 +171,21 @@ function Test-Tool([string]$Key) {
   return $false
 }
 
+# ---------- the two setup checks beyond the tools (one definition, used by the loading screen and the CHECKS page) ----------
+function Test-SdkProject { return [bool]($script:HasMap -and @(Get-AvatarChoices | Where-Object { $_.from -eq 'VCC' }).Count) }
+# paired = a saved pairing file; -Verify also asks waov.art once (5 s) and drops a file the server no longer knows
+function Test-Paired([switch]$Verify) {
+  if (-not (Test-Path $PairFile)) { return $false }
+  if ($Verify) {
+    try {
+      $pj = Get-Content $PairFile -Raw | ConvertFrom-Json
+      $pg = Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.ping'; token = $pj.token } | ConvertTo-Json) -TimeoutSec 5
+      if (-not $pg.paired) { Remove-Item $PairFile -Force; return $false }
+    } catch { }   # offline: trust the saved file
+  }
+  return $true
+}
+
 # ---------- install steps ----------
 function Get-AssetName {
   $z = Get-ChildItem -Path $ZipRoot -Filter '*-asset.zip' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $NamePattern } | Select-Object -First 1
@@ -259,14 +276,21 @@ function Step-Kit {
   return "kit $KitVersion installed"
 }
 $script:ToolState = @{}
-function Step-Check {
+function Step-Check([switch]$Verify) {
+  $todo = @()
   foreach ($t in $Tools) {
     $ok = Test-Tool $t.Key
     $script:ToolState[$t.Key] = $ok
-    if ($ok) { Write-Log $t.Ok "$($t.Label) found" } else { Write-Log $t.Bad "$($t.Label) not found" }
+    if ($ok) { Write-Log $t.Ok "$($t.Label) found" } else { Write-Log $t.Bad "$($t.Label) not found"; $todo += $t.Label }
   }
-  $n = @($script:ToolState.Values | Where-Object { $_ }).Count
-  return "tool check: $n of $($Tools.Count) installed"
+  $sdk = Test-SdkProject
+  if ($sdk) { Write-Log 'WAOV-I17' 'VRChat Avatar SDK project found' } else { Write-Log 'WAOV-E17' 'no avatar project with the VRChat SDK yet'; $todo += 'VRChat Avatar SDK' }
+  $paired = Test-Paired -Verify:$Verify
+  if ($paired) { Write-Log 'WAOV-I18' 'this PC is paired with waov.art' } else { Write-Log 'WAOV-E18' 'this PC is not paired yet'; $todo += 'Paired' }
+  $total = $Tools.Count + 2
+  $n = $total - $todo.Count
+  if ($todo.Count) { return "checks: $n of $total ready. To do: $($todo -join ', ')" }
+  return "checks: all $total ready"
 }
 
 # ---------- uninstall ----------
@@ -506,7 +530,14 @@ function Show-Menu {
   </Grid>
 </Window>
 '@
+  if (-not $SnapDir) {
+    $createdNew = $false
+    $script:MenuMutex = New-Object System.Threading.Mutex($true, 'Local\WAOV-We-Are-One-Voice-Menu', [ref]$createdNew)
+    if (-not $createdNew) { Write-Log 'WAOV-I68' 'a menu is already open, not opening a second one'; return }
+  }
   $w = New-Xaml $x
+  $fromApp = ($Here -like (Join-Path $AppRoot '*'))
+  $w.Title = "We Are One Voice v$KitVersion" + $(if ($fromApp) { '' } else { ' (repo copy)' })
   $w.Resources.MergedDictionaries.Add((New-Xaml $Styles))
   try { $w.Icon = Img 'waov.ico' } catch { }
   $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','CopyBadge','CopyBadgeText','FindDrive','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
@@ -551,8 +582,8 @@ function Show-Menu {
       [void]$g.Rows1.Children.Add($row)
     }
     $g.Rows1b.Children.Clear()
-    $sdkOk = [bool]($script:HasMap -and @(Get-AvatarChoices | Where-Object { $_.from -eq 'VCC' }).Count)
-    $paired = Test-Path $PairFile
+    $sdkOk = Test-SdkProject
+    $paired = Test-Paired
     foreach ($info in @(
         @('VRChat Avatar SDK', $sdkOk, 'add a project'),
         @('Paired', $paired, 'pair in BUILD'))) {
@@ -1121,7 +1152,7 @@ function Show-Menu {
     Play-Beep
     if (-not $script:UpArmed) {
       $script:UpArmed = $true
-      $sdk = [bool]($script:HasMap -and @(Get-AvatarChoices | Where-Object { $_.from -eq 'VCC' }).Count)
+      $sdk = Test-SdkProject
       $lines = @(
         $(if ($script:ToolState['Unity']) { '[v] Unity' } else { '[X] Unity' }),
         $(if ($script:ToolState['CreatorCompanion']) { '[v] VCC' } else { '[X] VCC' }),
@@ -1212,7 +1243,7 @@ $Steps = @(
   @{ Name = 'making your WAOV assets folders'; Do = { Step-Folders } },
   @{ Name = 'copying your asset zip'; Do = { Step-ZipCopy } },
   @{ Name = 'installing the launcher'; Do = { Step-Kit } },
-  @{ Name = 'checking Creator Companion, Unity and Blender'; Do = { Step-Check } }
+  @{ Name = 'checking tools, VRChat SDK and pairing'; Do = { Step-Check -Verify } }
 )
 $script:stepIx = 0; $script:progress = 0.0; $script:frame = 0; $script:failed = $false
 $blockCount = 30
