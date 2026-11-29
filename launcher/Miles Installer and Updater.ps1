@@ -33,6 +33,8 @@ param(
   [string]$ZipRootOverride = "",
   [string]$VccSettings = "",
   [switch]$NoLaunch,
+  [string]$PairApiOverride = "",
+  [switch]$NoBrowser,
   [switch]$DryRun,
   [switch]$AutoGo,
   [string]$TestLink = ""
@@ -61,6 +63,16 @@ $script:Muted = $false
 
 # ---------- log ----------
 $LogDir = Join-Path $AppRoot 'logs'
+# puts text on the clipboard. clip.exe is the fast, reliable way here (the WPF clipboard can sit blocked for many seconds when another
+# program holds it), so it goes first for plain codes; the WPF clipboard and Set-Clipboard are the fallbacks. No trailing newline.
+function Copy-Text([string]$Text) {
+  if ($Text -match '^[A-Za-z0-9\-]{1,40}$') {
+    try { $cl = '<nul set /p="' + $Text + '"|clip.exe'; cmd.exe /c $cl 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { return $true } } catch { }
+  }
+  try { [System.Windows.Clipboard]::SetDataObject($Text, $true); return $true } catch { }
+  try { Set-Clipboard -Value $Text; return $true } catch { }
+  return $false
+}
 function Write-Log([string]$Code, [string]$Text) {
   try {
     if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir -Force | Out-Null }
@@ -378,6 +390,9 @@ function Show-Menu {
       <TextBlock x:Name="Stamp" FontSize="18" FontWeight="Bold" Foreground="#55FFFF" HorizontalAlignment="Right"/>
       <TextBlock x:Name="StampNote" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" HorizontalAlignment="Right"/>
     </StackPanel>
+    <Border x:Name="CopyBadge" Panel.ZIndex="9" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0" Background="#FFFF55" BorderBrush="#000000" BorderThickness="3" Padding="22,6" IsHitTestVisible="False">
+      <TextBlock x:Name="CopyBadgeText" Text="CODE COPIED" FontSize="26" FontWeight="Bold" Foreground="#000000"/>
+    </Border>
     <DockPanel Margin="18">
       <StackPanel DockPanel.Dock="Top">
         <StackPanel Orientation="Horizontal">
@@ -423,7 +438,7 @@ function Show-Menu {
             </StackPanel>
             <Grid Grid.Row="1">
               <UniformGrid x:Name="TilesA" Rows="2" Columns="2" Visibility="Collapsed">
-                <Button x:Name="Pair" Content="PAIR" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
+                <Button x:Name="Pair" Content="PAIR" Style="{DynamicResource Px}" FontSize="18" Margin="3" Background="#FFFF55"/>
                 <Button x:Name="Download" Content="STORE" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
                 <Button x:Name="Sync" Content="SYNC" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
                 <Button x:Name="Run" Content="RUN" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
@@ -494,7 +509,7 @@ function Show-Menu {
   $w = New-Xaml $x
   $w.Resources.MergedDictionaries.Add((New-Xaml $Styles))
   try { $w.Icon = Img 'waov.ico' } catch { }
-  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','FindDrive','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
+  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','CopyBadge','CopyBadgeText','FindDrive','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
   if (-not $script:HasMap) { $g.Dot3.Visibility = 'Collapsed' }
   $g.Stamp.Text = "v$KitVersion"
   if ($script:UpdateNote -and $script:UpdateNote -ne 'offline') { $g.Stamp.Foreground = '#FFFF55'; $g.StampNote.Text = 'UPDATE AVAILABLE: ' + $script:UpdateNote }
@@ -884,21 +899,21 @@ function Show-Menu {
     if ($caught) { $g.SyncWhere.Text = "[v] caught $caught new" }
   })
   # DOWNLOAD AVATARS + PAIR (2026-11-14). Opens the waov.art store; pairing uses a one-time code, never a password.
-  $PairApi = 'https://waov.art/.netlify/functions/widget-pair'
+  $PairApi = $(if ($PairApiOverride) { $PairApiOverride } else { 'https://waov.art/.netlify/functions/widget-pair' })
   $PairFile = Join-Path $AppRoot 'pair.json'
   if (Test-Path $PairFile) { try { $pj = Get-Content $PairFile -Raw | ConvertFrom-Json; $g.Pair.Content = 'PAIRED'; $g.PairCode.Text = "paired with $($pj.name)"
     try { $pg = Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.ping'; token = $pj.token } | ConvertTo-Json) -TimeoutSec 8
       if (-not $pg.paired) { Remove-Item $PairFile -Force; $g.Pair.Content = 'PAIR'; $g.PairCode.Text = 'unpaired on waov.art, click PAIR to pair again' } } catch { } } catch { } }
   # 8-bit attention ripple on PAIR every 2 s until paired: 4 stepped colour frames, 120 ms each
-  $script:RipFrames = @('#FFFF55','#55FFFF','#FFFFFF','#AAAAAA'); $script:RipI = -1
+  $script:RipFrames = @('#FFFFAA','#55FFFF','#FFFFFF','#FFFF55'); $script:RipI = -1
   $script:RipTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:RipTimer.Interval = [TimeSpan]::FromMilliseconds(120)
   $script:RipTick = 0
   $script:RipTimer.Add_Tick({
-    if ($g.Pair.Content -eq 'PAIRED') { $g.Pair.ClearValue([System.Windows.Controls.Control]::BackgroundProperty); $g.Pair.BorderThickness = 0; $script:RipTimer.Stop(); return }
+    if ($g.Pair.Content -eq 'PAIRED') { $g.Pair.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFromString('#55FF55'); $g.Pair.BorderThickness = 0; $script:RipTimer.Stop(); return }
     $script:RipTick = ($script:RipTick + 1) % 17
     if ($script:RipTick -lt 4) {
       $g.Pair.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFromString($script:RipFrames[$script:RipTick])
-    } elseif ($script:RipTick -eq 4) { $g.Pair.ClearValue([System.Windows.Controls.Control]::BackgroundProperty) }
+    } elseif ($script:RipTick -eq 4) { $g.Pair.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFromString('#FFFF55') }
   })
   $script:RipTimer.Start()
   # SEND TO WIDGET ground work (2026-11-14, contract i-install\unpack.txt): GET downloads, UNPACK lays it out for the map step.
@@ -994,8 +1009,27 @@ function Show-Menu {
     } catch { $g.PairCode.Text = 'could not reach waov.art (WAOV-E70)'; Write-Log 'WAOV-E70' "pair code request failed: $($_.Exception.Message)"; return }
     $script:PairReq = $r; $script:PairTicks = 0
     $g.PairCode.Text = "Your code: $($r.code)   Type it into PAIR WIDGET on waov.art (bottom right yellow button)."
-    Write-Log 'WAOV-I51' "pair code shown $($r.code)"
-    Start-Process 'https://waov.art/perk-center#store'
+    Write-Log 'WAOV-I51' 'pair code shown'
+    # copy first (SetDataObject with copy = true keeps it on the clipboard even if this window closes), flash the badge, then open the browser
+    $copied = Copy-Text ([string]$r.code)
+    $g.CopyBadgeText.Text = $(if ($copied) { 'CODE COPIED' } else { 'COPY FAILED' })
+    $badge = New-Object System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+    foreach ($kf in @(@(0, 0), @(0.08, 1), @(0.20, 0), @(0.28, 1), @(1.0, 1), @(1.2, 0))) {
+      [void]$badge.KeyFrames.Add((New-Object System.Windows.Media.Animation.DiscreteDoubleKeyFrame($kf[1], [TimeSpan]::FromSeconds($kf[0]))))
+    }
+    $g.CopyBadge.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $badge)
+    Write-Log $(if ($copied) { 'WAOV-I66' } else { 'WAOV-E71' }) $(if ($copied) { 'pair code copied to the clipboard' } else { 'pair code could not be copied' })
+    if ($script:OpenTimer) { $script:OpenTimer.Stop() }
+    $script:OpenTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:OpenTimer.Interval = [TimeSpan]::FromMilliseconds(1200)
+    $script:OpenTimer.Add_Tick({
+      $script:OpenTimer.Stop()
+      $pairUrl = 'https://waov.art/perk-center#store'
+      if ($NoBrowser) { Write-Log 'WAOV-I67' "would open $pairUrl"; return }
+      $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+      if ($chrome) { Start-Process $chrome -ArgumentList @('--new-window', $pairUrl) } else { Start-Process $pairUrl }
+      Write-Log 'WAOV-I67' 'pair page opened in front'
+    })
+    $script:OpenTimer.Start()
     if ($script:PairTimer) { $script:PairTimer.Stop() }
     $script:PairTimer = New-Object System.Windows.Threading.DispatcherTimer
     $script:PairTimer.Interval = [TimeSpan]::FromSeconds(3)
