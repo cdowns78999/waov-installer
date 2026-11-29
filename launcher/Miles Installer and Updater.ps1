@@ -462,21 +462,21 @@ function Show-Menu {
             </StackPanel>
             <Grid Grid.Row="1">
               <UniformGrid x:Name="TilesA" Rows="2" Columns="2" Visibility="Collapsed">
-                <Button x:Name="Pair" Content="NOT PAIRED" Style="{DynamicResource Px}" FontSize="18" Margin="3" Background="#FF5555"/>
-                <Button x:Name="Download" Content="STORE" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
-                <Button x:Name="Sync" Content="SYNC" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
-                <Button x:Name="Run" Content="RUN" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
+                <Grid Margin="3"><Button x:Name="Pair" Content="NOT PAIRED" Style="{DynamicResource Px}" FontSize="18" Margin="0" Background="#FF5555"/><TextBlock Text="Link this PC" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="Download" Content="STORE" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Open avatar store" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="Sync" Content="SYNC" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Find new downloads" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="Run" Content="RUN" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Download Drive link" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
               </UniformGrid>
               <UniformGrid x:Name="TilesB" Rows="2" Columns="2" Visibility="Collapsed">
-                <Button x:Name="MapOwn" Content="MY AVI" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
-                <Button x:Name="UCheck" Content="CHECK" Style="{DynamicResource Px}" FontSize="18" Margin="3" IsEnabled="False"/>
-                <Button x:Name="Approve" Content="APPROVE" Style="{DynamicResource Px}" FontSize="18" Margin="3" IsEnabled="False"/>
+                <Grid Margin="3"><Button x:Name="MapOwn" Content="MY AVI" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Pick your avatar" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="UCheck" Content="CHECK" Style="{DynamicResource Px}" FontSize="18" Margin="0" IsEnabled="False"/><TextBlock Text="Test the mapping" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="Approve" Content="APPROVE" Style="{DynamicResource Px}" FontSize="18" Margin="0" IsEnabled="False"/><TextBlock Text="Open in Unity" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
                 <Border BorderBrush="#55FFFF" BorderThickness="2" Margin="3" Padding="10"><TextBlock x:Name="TileBInfo" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap" VerticalAlignment="Center"/></Border>
               </UniformGrid>
               <UniformGrid x:Name="TilesC" Rows="2" Columns="2" Visibility="Collapsed">
-                <Button x:Name="Upload" Content="UPLOAD 1/2" Style="{DynamicResource Px}" FontSize="18" Margin="3" IsEnabled="False"/>
-                <Button x:Name="OpenHub" Content="HUB" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
-                <Button x:Name="OpenVrc" Content="MY AVATARS" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
+                <Grid Margin="3"><Button x:Name="Upload" Content="UPLOAD 1/2" Style="{DynamicResource Px}" FontSize="18" Margin="0" IsEnabled="False"/><TextBlock Text="Check, then open" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="OpenHub" Content="HUB" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Open Unity Hub" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="OpenVrc" Content="MY AVATARS" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="See on VRChat" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
                 <Border BorderBrush="#55FFFF" BorderThickness="2" Margin="3" Padding="10"><TextBlock x:Name="UpCheck" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap" VerticalAlignment="Center" Text="UPLOAD 1/2 checks what is ready"/></Border>
               </UniformGrid>
             </Grid>
