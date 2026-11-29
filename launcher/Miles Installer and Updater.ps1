@@ -462,7 +462,7 @@ function Show-Menu {
             </StackPanel>
             <Grid Grid.Row="1">
               <UniformGrid x:Name="TilesA" Rows="2" Columns="2" Visibility="Collapsed">
-                <Button x:Name="Pair" Content="PAIR" Style="{DynamicResource Px}" FontSize="18" Margin="3" Background="#FFFF55"/>
+                <Button x:Name="Pair" Content="NOT PAIRED" Style="{DynamicResource Px}" FontSize="18" Margin="3" Background="#FF5555"/>
                 <Button x:Name="Download" Content="STORE" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
                 <Button x:Name="Sync" Content="SYNC" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
                 <Button x:Name="Run" Content="RUN" Style="{DynamicResource Px}" FontSize="18" Margin="3"/>
@@ -932,11 +932,31 @@ function Show-Menu {
   # DOWNLOAD AVATARS + PAIR (2026-11-14). Opens the waov.art store; pairing uses a one-time code, never a password.
   $PairApi = $(if ($PairApiOverride) { $PairApiOverride } else { 'https://waov.art/.netlify/functions/widget-pair' })
   $PairFile = Join-Path $AppRoot 'pair.json'
-  if (Test-Path $PairFile) { try { $pj = Get-Content $PairFile -Raw | ConvertFrom-Json; $g.Pair.Content = 'PAIRED'; $g.PairCode.Text = "paired with $($pj.name)"
-    try { $pg = Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.ping'; token = $pj.token } | ConvertTo-Json) -TimeoutSec 8
-      if (-not $pg.paired) { Remove-Item $PairFile -Force; $g.Pair.Content = 'PAIR'; $g.PairCode.Text = 'unpaired on waov.art, click PAIR to pair again' } } catch { } } catch { } }
+  # PAIR tile and its message: red "NOT PAIRED" until this PC is paired, green "PAIRED" after
+  $paintPair = {
+    param([bool]$on, [string]$name)
+    $bc = New-Object System.Windows.Media.BrushConverter
+    if ($on) {
+      $g.Pair.Content = 'PAIRED'; $g.Pair.Background = $bc.ConvertFromString('#55FF55')
+      $g.PairCode.Foreground = $bc.ConvertFromString('#55FF55'); $g.PairCode.Text = $(if ($name) { "[v] Paired with $name" } else { '[v] Paired' })
+    } else {
+      $g.Pair.Content = 'NOT PAIRED'; $g.Pair.Background = $bc.ConvertFromString('#FF5555')
+      $g.PairCode.Foreground = $bc.ConvertFromString('#FF5555'); $g.PairCode.Text = 'Not paired'
+    }
+  }
+  $pairName = ''
+  if (Test-Path $PairFile) {
+    try {
+      $pj = Get-Content $PairFile -Raw | ConvertFrom-Json; $pairName = [string]$pj.name
+      try {
+        $pg = Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.ping'; token = $pj.token } | ConvertTo-Json) -TimeoutSec 8
+        if (-not $pg.paired) { Remove-Item $PairFile -Force }
+      } catch { }
+    } catch { }
+  }
+  & $paintPair (Test-Path $PairFile) $pairName
   # 8-bit attention ripple on PAIR every 2 s until paired: 4 stepped colour frames, 120 ms each
-  $script:RipFrames = @('#FFFFAA','#55FFFF','#FFFFFF','#FFFF55'); $script:RipI = -1
+  $script:RipFrames = @('#FFFF55','#FFFFFF','#FF9999','#FF5555'); $script:RipI = -1
   $script:RipTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:RipTimer.Interval = [TimeSpan]::FromMilliseconds(120)
   $script:RipTick = 0
   $script:RipTimer.Add_Tick({
@@ -944,7 +964,7 @@ function Show-Menu {
     $script:RipTick = ($script:RipTick + 1) % 17
     if ($script:RipTick -lt 4) {
       $g.Pair.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFromString($script:RipFrames[$script:RipTick])
-    } elseif ($script:RipTick -eq 4) { $g.Pair.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFromString('#FFFF55') }
+    } elseif ($script:RipTick -eq 4) { $g.Pair.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFromString('#FF5555') }
   })
   $script:RipTimer.Start()
   # SEND TO WIDGET ground work (2026-11-14, contract i-install\unpack.txt): GET downloads, UNPACK lays it out for the map step.
@@ -1039,6 +1059,7 @@ function Show-Menu {
       $r = Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.code'; pcName = $env:COMPUTERNAME } | ConvertTo-Json) -TimeoutSec 15
     } catch { $g.PairCode.Text = 'could not reach waov.art (WAOV-E70)'; Write-Log 'WAOV-E70' "pair code request failed: $($_.Exception.Message)"; return }
     $script:PairReq = $r; $script:PairTicks = 0
+    $g.PairCode.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFromString('#FFFF55')
     $g.PairCode.Text = "Your code: $($r.code)   Type it into PAIR WIDGET on waov.art (bottom right yellow button)."
     Write-Log 'WAOV-I51' 'pair code shown'
     # copy first (SetDataObject with copy = true keeps it on the clipboard even if this window closes), flash the badge, then open the browser
@@ -1071,9 +1092,9 @@ function Show-Menu {
         if ($p.status -eq 'paired' -and $p.token) {
           $script:PairTimer.Stop()
           @{ token = $p.token; name = $p.name; at = (Get-Date).ToString('s') } | ConvertTo-Json | Set-Content -Path $PairFile -Encoding UTF8
-          $g.Pair.Content = 'PAIRED'; $g.PairCode.Text = "[v] paired with $($p.name)"; Play-Beep; & $showCatalog; $g.TwoDown.IsEnabled = $true; & $downReset; & $render1
+          & $paintPair $true ([string]$p.name); Play-Beep; & $showCatalog; $g.TwoDown.IsEnabled = $true; & $downReset; & $render1
           Write-Log 'WAOV-I52' 'widget paired with a waov.art account'
-        } elseif ($p.status -eq 'expired') { $script:PairTimer.Stop(); $g.PairCode.Text = 'code expired, click PAIR again' }
+        } elseif ($p.status -eq 'expired') { $script:PairTimer.Stop(); & $paintPair $false ''; $g.PairCode.Text = 'Not paired. Code expired, click PAIR again' }
       } catch { }
     })
     $script:PairTimer.Start()
