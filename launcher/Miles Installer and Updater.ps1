@@ -777,6 +777,36 @@ function Show-Menu {
     $g.Dot2.Cursor = $(if ($ok2) { 'Hand' } else { 'Arrow' })
     $g.TabA.IsEnabled = $ok2; $g.TabB.IsEnabled = [bool](& $reachable 3); $g.TabC.IsEnabled = [bool](& $reachable 4)
   }
+  # typewriter: when a page opens, its text types out line by line (about a second, never longer). Text another part of the
+  # launcher writes while it types is left alone.
+  $script:TypeTimer = $null; $script:TypeItems = @(); $script:TypeIdx = 0; $script:TypeStep = 2
+  $typeIn = {
+    param($root)
+    if ($script:TypeTimer) { $script:TypeTimer.Stop(); foreach ($it in $script:TypeItems) { if ($it.el.Text -eq $it.shown) { $it.el.Text = $it.full } } }
+    $items = New-Object System.Collections.ArrayList
+    $walk = {
+      param($el)
+      if ($el -is [System.Windows.Controls.TextBlock]) { if ($el.Visibility -eq 'Visible' -and $el.Text) { [void]$items.Add(@{ el = $el; full = [string]$el.Text; shown = ''; pos = 0 }) }; return }
+      if ($el -is [System.Windows.UIElement] -and $el.Visibility -ne 'Visible') { return }
+      foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($el)) { if ($c -is [System.Windows.DependencyObject]) { & $walk $c } }
+    }
+    & $walk $root
+    if (-not $items.Count) { return }
+    $total = 0; foreach ($it in $items) { $total += $it.full.Length }
+    $script:TypeStep = [math]::Max(2, [int][math]::Ceiling($total / 50))
+    foreach ($it in $items) { $it.el.Text = '' }
+    $script:TypeItems = $items; $script:TypeIdx = 0
+    $script:TypeTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:TypeTimer.Interval = [TimeSpan]::FromMilliseconds(20)
+    $script:TypeTimer.Add_Tick({
+      if ($script:TypeIdx -ge $script:TypeItems.Count) { $script:TypeTimer.Stop(); return }
+      $it = $script:TypeItems[$script:TypeIdx]
+      if ($it.el.Text -ne $it.shown) { $script:TypeIdx++; return }
+      $it.pos = [math]::Min($it.full.Length, $it.pos + $script:TypeStep)
+      if ($it.pos -ge $it.full.Length) { $it.shown = $it.full; $script:TypeIdx++ } else { $it.shown = $it.full.Substring(0, $it.pos) + '_' }
+      $it.el.Text = $it.shown
+    })
+    $script:TypeTimer.Start()
+  }
   $go = {
     param([int]$n)
     if ($n -lt 1) { $n = 1 }; if ($n -gt 4) { $n = 4 }
@@ -800,6 +830,7 @@ function Show-Menu {
       $g.Upload.IsEnabled = [bool]$script:Ready4
       $g.Slide4Text.Text = "1  Open Unity 2022.3 with your avatar project (HUB).`n2  Open VRChat SDK > Show Control Panel.`n3  Sign in to VRChat yourself. We never see your password.`n4  Builder tab, then Build and Publish yourself.`n5  MY AVATARS shows it on your account."
     }
+    & $typeIn $(if ($n -eq 1) { $g.Slide1 } else { $pan[$n - 2] })
   }
   $g.Next.Add_Click({ Play-Beep; $script:Skip1 = $true; & $go 2 })
   $g.Back.Add_Click({ Play-Beep; & $go 1 })
@@ -1068,6 +1099,7 @@ function Show-Menu {
 
   if (-not $script:ToolState.Count) { [void](Step-Check) }
   & $render1
+  & $typeIn $g.Slide1
   $w.Add_ContentRendered({ Fade-In $g.Root })
   if ($AutoGo) { $w.Add_ContentRendered({ $g.Go.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }) }
   if ($SnapDir) {
