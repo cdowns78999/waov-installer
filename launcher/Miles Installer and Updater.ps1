@@ -1,4 +1,4 @@
-<#
+﻿<#
   Miles Installer and Updater  -  We Are One Voice launcher kit
   Plain readable source. Compiled to "Miles Installer and Updater.exe" by ..\build-kit.ps1 (ps2exe).
   Contract: waov-comm skill, i-install\install.txt. Codes: i-install\codes.txt.
@@ -11,6 +11,12 @@
     -Simulate "Blender,UnityHub"   treat those tools as missing      -DocsRoot / -AppRoot   redirect folders
     -NoSystem     skip shortcuts and the Apps list entry               -SnapDir   save window PNGs, then close
     -LatestUrl    use another latest.json (file:// for tests)          -NoUpdateCheck   skip the GitHub check
+    -VccSettings  use another VCC settings.json (slider 3 tests)        -NoLaunch  slider 3 never starts Unity
+    -DryRun       GO runs a 2 second stand-in instead of winget/Hub/pip  -AutoGo  press GO by itself (snapshot runs)
+    -TestLink     paste this Google Drive link and press RUN by itself (snapshot runs)
+  2.0: ONE screen with four clickable dots (1 CHECKS, 2 DOWNLOADS, 3 MAP ITEM, 4 VRCHAT). GO installs every missing tool
+  with one install bar; RUN downloads a pasted Drive link with launcher\drive-fetch.py; VRChat sign-in is always the buyer's own.
+  Slider 3 MAP ITEM TO AVATAR lives in launcher\map-avatar.ps1 (dot-sourced below), install.txt section 5b.
   Update rule (every open, install or -Menu): read latest.json from the waov-installer GitHub release. Newer and signed
   with Chad's key -> download, verify, and hand over to that newer kit. Offline -> run this kit (WAOV-W30).
 #>
@@ -24,11 +30,18 @@ param(
   [string]$SnapDir = "",
   [string]$LatestUrl = "https://github.com/cdowns78999/waov-installer/releases/latest/download/latest.json",
   [switch]$NoUpdateCheck,
-  [string]$ZipRootOverride = ""
+  [string]$ZipRootOverride = "",
+  [string]$VccSettings = "",
+  [switch]$NoLaunch,
+  [string]$PairApiOverride = "",
+  [switch]$NoBrowser,
+  [switch]$DryRun,
+  [switch]$AutoGo,
+  [string]$TestLink = ""
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '1.0'
+$KitVersion = '2.0'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -43,6 +56,8 @@ if ($ZipRootOverride) { $ZipRoot = $ZipRootOverride }   # set when an older kit 
 if (-not $AppRoot) { $AppRoot = Join-Path $env:LOCALAPPDATA 'WAOV' }
 if (-not $DocsRoot) { $DocsRoot = [Environment]::GetFolderPath('MyDocuments') }
 $AssetsRoot = Join-Path $DocsRoot 'WAOV assets'
+$PairFile = Join-Path $AppRoot 'pair.json'
+$PairApi = $(if ($PairApiOverride) { $PairApiOverride } else { 'https://waov.art/.netlify/functions/widget-pair' })
 $Sub = [ordered]@{ AVI = 'WAOV avatars'; ITE = 'WAOV items'; WOR = 'WAOV worlds' }
 $NamePattern = '^(AVI|ITE|WOR)-0[12][123]00-\d{8}-\d{4}'
 $Simulated = @($Simulate -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -50,6 +65,16 @@ $script:Muted = $false
 
 # ---------- log ----------
 $LogDir = Join-Path $AppRoot 'logs'
+# puts text on the clipboard. clip.exe is the fast, reliable way here (the WPF clipboard can sit blocked for many seconds when another
+# program holds it), so it goes first for plain codes; the WPF clipboard and Set-Clipboard are the fallbacks. No trailing newline.
+function Copy-Text([string]$Text) {
+  if ($Text -match '^[A-Za-z0-9\-]{1,40}$') {
+    try { $cl = '<nul set /p="' + $Text + '"|clip.exe'; cmd.exe /c $cl 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { return $true } } catch { }
+  }
+  try { [System.Windows.Clipboard]::SetDataObject($Text, $true); return $true } catch { }
+  try { Set-Clipboard -Value $Text; return $true } catch { }
+  return $false
+}
 function Write-Log([string]$Code, [string]$Text) {
   try {
     if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir -Force | Out-Null }
@@ -71,10 +96,37 @@ $Tools = @(
   @{ Key = 'CreatorCompanion'; Label = 'VRChat Creator Companion'; Winget = 'VRChat.CreatorCompanion'; Page = 'https://vrchat.com/download/vcc'; Ok = 'WAOV-I10'; Bad = 'WAOV-E10' },
   @{ Key = 'UnityHub'; Label = 'Unity Hub'; Winget = 'Unity.UnityHub'; Page = 'https://unity.com/download'; Ok = 'WAOV-I11'; Bad = 'WAOV-E11' },
   @{ Key = 'Unity'; Label = 'Unity 2022.3.22f1'; Winget = ''; Page = 'https://unity.com/releases/editor/archive'; Ok = 'WAOV-I12'; Bad = 'WAOV-E12' },
-  @{ Key = 'Blender'; Label = 'Blender'; Winget = 'BlenderFoundation.Blender'; Page = 'https://www.blender.org/download/'; Ok = 'WAOV-I13'; Bad = 'WAOV-E13' }
+  @{ Key = 'Blender'; Label = 'Blender'; Winget = 'BlenderFoundation.Blender'; Page = 'https://www.blender.org/download/'; Ok = 'WAOV-I13'; Bad = 'WAOV-E13' },
+  @{ Key = 'Python'; Label = 'Python 3.12 + gdown'; Winget = 'Python.Python.3.12'; Page = 'https://www.python.org/downloads/'; Ok = 'WAOV-I15'; Bad = 'WAOV-E15' }
 )
+# 2.0: installs.json ships INSIDE the signed kit and may only pick from this allow-list of winget ids (WAOV-E16 when refused)
+$AllowedIds = @('VRChat.CreatorCompanion', 'Unity.UnityHub', 'BlenderFoundation.Blender', 'Python.Python.3.12')
+$mf = Join-Path $Launcher 'installs.json'
+if (Test-Path $mf) {
+  try {
+    $mj = Get-Content $mf -Raw | ConvertFrom-Json
+    foreach ($t in $Tools) {
+      $e = @($mj.tools) | Where-Object { $_.key -eq $t.Key } | Select-Object -First 1
+      if ($e -and $e.winget) { if ($AllowedIds -contains [string]$e.winget) { $t.Winget = [string]$e.winget } else { Write-Log 'WAOV-E16' "installs.json id refused: $($e.winget)" } }
+    }
+  } catch { Write-Log 'WAOV-E16' "installs.json unreadable: $($_.Exception.Message)" }
+}
+# 2.0: the base Google Drive link lives in launcher\drive.json (DriveLink). Empty = the DOWNLOAD AVATARS button opens the store page.
+$DriveLink = ''
+$df = Join-Path $Launcher 'drive.json'
+if (Test-Path $df) { try { $DriveLink = [string]((Get-Content $df -Raw | ConvertFrom-Json).DriveLink) } catch { } }
+$script:DrySet = @{}
 $UnityVersion = '2022.3.22f1'
 $UnityChangeset = '887be4894c44'   # Unity 2022.3.22f1 changeset, used by the Hub headless install
+
+# slider 3 helpers (map an item to an avatar); a kit without the file simply has no slider 3
+$script:HasMap = $false
+$mapSrc = Join-Path $Launcher 'map-avatar.ps1'
+if (Test-Path $mapSrc) { try { . $mapSrc; $script:HasMap = $true } catch { Write-Log 'WAOV-E66' "map-avatar.ps1 failed to load: $($_.Exception.Message)" } }
+foreach ($extra in 'map-verify.ps1', 'map-unity-check.ps1') {   # 2026-11-14: three picks + fast and Unity checks
+  $xs = Join-Path $Launcher $extra
+  if ($script:HasMap -and (Test-Path $xs)) { try { . $xs } catch { Write-Log 'WAOV-E66' "$extra failed to load: $($_.Exception.Message)"; $script:HasMap = $false } }
+}
 
 function Get-UninstallNames {
   $keys = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
@@ -87,7 +139,20 @@ function Get-HubExe {
   foreach ($p in @("$env:ProgramFiles\Unity Hub\Unity Hub.exe", "$env:LOCALAPPDATA\Programs\Unity Hub\Unity Hub.exe")) { if (Test-Path $p) { return $p } }
   return $null
 }
+function Get-PythonExe {
+  $c = @()
+  $c += @(Get-ChildItem "$env:LOCALAPPDATA\Programs\Python" -Filter python.exe -Recurse -Depth 1 -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object { $_.FullName })
+  $c += @(Get-ChildItem "$env:ProgramFiles\Python3*" -Filter python.exe -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+  $cmd = Get-Command python -ErrorAction SilentlyContinue
+  if ($cmd -and $cmd.Source -notmatch 'WindowsApps') { $c += $cmd.Source }
+  foreach ($p in $c) { if ($p -and (Test-Path $p)) { return $p } }
+  return $null
+}
+function Test-PyLibs([string]$py) {
+  try { $p = Start-Process -FilePath $py -ArgumentList @('-c', '"import gdown, PIL"') -PassThru -Wait -WindowStyle Hidden; return ($p.ExitCode -eq 0) } catch { return $false }
+}
 function Test-Tool([string]$Key) {
+  if ($script:DrySet[$Key]) { return $true }
   if ($Simulated -contains $Key) { return $false }
   $names = Get-UninstallNames
   switch ($Key) {
@@ -101,8 +166,24 @@ function Test-Tool([string]$Key) {
       return $false
     }
     'Blender' { return [bool](($names -like 'Blender*') -or (Get-ChildItem "$env:ProgramFiles\Blender Foundation" -Filter blender.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1)) }
+    'Python' { $py = Get-PythonExe; if (-not $py) { return $false }; return (Test-PyLibs $py) }
   }
   return $false
+}
+
+# ---------- the two setup checks beyond the tools (one definition, used by the loading screen and the CHECKS page) ----------
+function Test-SdkProject { return [bool]($script:HasMap -and @(Get-AvatarChoices | Where-Object { $_.from -eq 'VCC' }).Count) }
+# paired = a saved pairing file; -Verify also asks waov.art once (5 s) and drops a file the server no longer knows
+function Test-Paired([switch]$Verify) {
+  if (-not (Test-Path $PairFile)) { return $false }
+  if ($Verify) {
+    try {
+      $pj = Get-Content $PairFile -Raw | ConvertFrom-Json
+      $pg = Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.ping'; token = $pj.token } | ConvertTo-Json) -TimeoutSec 5
+      if (-not $pg.paired) { Remove-Item $PairFile -Force; return $false }
+    } catch { }   # offline: trust the saved file
+  }
+  return $true
 }
 
 # ---------- install steps ----------
@@ -195,14 +276,21 @@ function Step-Kit {
   return "kit $KitVersion installed"
 }
 $script:ToolState = @{}
-function Step-Check {
+function Step-Check([switch]$Verify) {
+  $todo = @()
   foreach ($t in $Tools) {
     $ok = Test-Tool $t.Key
     $script:ToolState[$t.Key] = $ok
-    if ($ok) { Write-Log $t.Ok "$($t.Label) found" } else { Write-Log $t.Bad "$($t.Label) not found" }
+    if ($ok) { Write-Log $t.Ok "$($t.Label) found" } else { Write-Log $t.Bad "$($t.Label) not found"; $todo += $t.Label }
   }
-  $n = @($script:ToolState.Values | Where-Object { $_ }).Count
-  return "tool check: $n of 4 installed"
+  $sdk = Test-SdkProject
+  if ($sdk) { Write-Log 'WAOV-I17' 'VRChat Avatar SDK project found' } else { Write-Log 'WAOV-E17' 'no avatar project with the VRChat SDK yet'; $todo += 'VRChat Avatar SDK' }
+  $paired = Test-Paired -Verify:$Verify
+  if ($paired) { Write-Log 'WAOV-I18' 'this PC is paired with waov.art' } else { Write-Log 'WAOV-E18' 'this PC is not paired yet'; $todo += 'Paired' }
+  $total = $Tools.Count + 2
+  $n = $total - $todo.Count
+  if ($todo.Count) { return "checks: $n of $total ready. To do: $($todo -join ', ')" }
+  return "checks: all $total ready"
 }
 
 # ---------- uninstall ----------
@@ -318,14 +406,17 @@ function Img([string]$name) {
 function Show-Menu {
   $x = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  Title="We Are One Voice" Width="860" Height="560" WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize" Background="#000000"
+  FontWeight="Bold" Title="We Are One Voice" Width="860" Height="620" WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize" Background="#000000"
   TextOptions.TextRenderingMode="Aliased" TextOptions.TextFormattingMode="Display" FontFamily="Consolas">
   <Grid x:Name="Root" Opacity="0" Margin="10" Background="#0000AA">
     <Border BorderBrush="#55FFFF" BorderThickness="3"/>
     <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,20,0" Panel.ZIndex="5">
-      <TextBlock x:Name="Stamp" FontSize="16" FontWeight="Bold" Foreground="#55FFFF" HorizontalAlignment="Right"/>
-      <TextBlock x:Name="StampNote" FontSize="12" FontWeight="Bold" Foreground="#FFFF55" HorizontalAlignment="Right"/>
+      <TextBlock x:Name="Stamp" FontSize="18" FontWeight="Bold" Foreground="#55FFFF" HorizontalAlignment="Right"/>
+      <TextBlock x:Name="StampNote" FontSize="14" FontWeight="Bold" Foreground="#FFFF55" HorizontalAlignment="Right"/>
     </StackPanel>
+    <Border x:Name="CopyBadge" Panel.ZIndex="9" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0" Background="#FFFF55" BorderBrush="#000000" BorderThickness="3" Padding="22,6" IsHitTestVisible="False">
+      <TextBlock x:Name="CopyBadgeText" Text="CODE COPIED" FontSize="26" FontWeight="Bold" Foreground="#000000"/>
+    </Border>
     <DockPanel Margin="18">
       <StackPanel DockPanel.Dock="Top">
         <StackPanel Orientation="Horizontal">
@@ -333,8 +424,10 @@ function Show-Menu {
           <TextBlock x:Name="Cursor" Text="_" FontSize="26" FontWeight="Bold" Foreground="#FFFFFF"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Margin="0,12,0,14">
-          <TextBlock x:Name="Dot1" Text="(o) 1 RUN THE CHECK" FontSize="15" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,30,0"/>
-          <TextBlock x:Name="Dot2" Text="( ) 2 SYNC YOUR WAOV ASSETS" FontSize="15" FontWeight="Bold" Foreground="#AAAAAA"/>
+          <TextBlock x:Name="Dot1" Text="(o) 1 CHECKS" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,26,0" Cursor="Hand"/>
+          <TextBlock x:Name="Dot2" Text="( ) 2 BUILD" FontSize="18" FontWeight="Bold" Foreground="#AAAAAA" Margin="0,0,26,0" Cursor="Hand"/>
+          <TextBlock x:Name="Dot3" Text="( ) 3 MAP ITEM" Visibility="Collapsed" FontSize="18" FontWeight="Bold" Foreground="#AAAAAA" Margin="0,0,26,0" Cursor="Hand"/>
+          <TextBlock x:Name="Dot4" Text="( ) 4 VRCHAT" Visibility="Collapsed" FontSize="18" FontWeight="Bold" Foreground="#AAAAAA" Cursor="Hand"/>
         </StackPanel>
         <Rectangle Height="3" Fill="#55FFFF"/>
       </StackPanel>
@@ -345,101 +438,264 @@ function Show-Menu {
         <Button x:Name="Recheck" DockPanel.Dock="Right" Content="RE-CHECK" Style="{DynamicResource Px}"/>
       </DockPanel>
       <Grid>
-        <StackPanel x:Name="Slide1" Margin="4,16,4,0"/>
-        <DockPanel x:Name="Slide2" Visibility="Collapsed" Margin="4,12,4,0">
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-            <Button x:Name="Sync" Content="SYNC ASSETS" Style="{DynamicResource Px}" Margin="0"/>
-            <TextBlock x:Name="Flash" Text="  [v] SYNCED" FontSize="20" FontWeight="Bold" Foreground="#55FF55" Opacity="0" VerticalAlignment="Center"/>
+        <DockPanel x:Name="Slide1" Margin="4,10,4,0">
+          <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+            <DockPanel>
+              <Button x:Name="Go" DockPanel.Dock="Left" Content="GO" Style="{DynamicResource Px}" Margin="0,0,14,0" FontSize="18" Padding="30,6"/>
+              <TextBlock x:Name="GoText" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            </DockPanel>
+            <Grid x:Name="BarBox" Visibility="Collapsed" Height="24" Margin="0,8,0,0"><Border BorderBrush="#FFFFFF" BorderThickness="3"/><Border x:Name="BarFill" Background="#55FF55" HorizontalAlignment="Left" Width="0" Margin="3"/></Grid>
           </StackPanel>
-          <TextBlock DockPanel.Dock="Top" x:Name="SyncWhere" FontSize="12" Foreground="#AAAAAA" Margin="0,8,0,4"/>
-          <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="SyncList"/></ScrollViewer>
+          <StackPanel><StackPanel x:Name="Rows1"/><StackPanel x:Name="Rows1b" Margin="0,4,0,0"/></StackPanel>
         </DockPanel>
+        <Grid x:Name="Build" Visibility="Collapsed" Margin="4,10,4,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Grid Grid.Column="0">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <StackPanel Grid.Row="0" Margin="0,0,0,8">
+              <TextBlock Text="DIALS" FontSize="14" Foreground="#AAAAAA" Margin="3,0,0,2"/>
+              <UniformGrid Rows="1" Columns="3">
+                <Button x:Name="TabA" Content="A  GET" Style="{DynamicResource Px}" FontSize="18" Margin="3" Padding="0,6"/>
+                <Button x:Name="TabB" Content="B  MAP" Style="{DynamicResource Px}" FontSize="18" Margin="3" Padding="0,6"/>
+                <Button x:Name="TabC" Content="C  SEND" Style="{DynamicResource Px}" FontSize="18" Margin="3" Padding="0,6"/>
+              </UniformGrid>
+            </StackPanel>
+            <Grid Grid.Row="1">
+              <UniformGrid x:Name="TilesA" Rows="2" Columns="2" Visibility="Collapsed">
+                <Grid Margin="3"><Button x:Name="Pair" Content="NOT PAIRED" Style="{DynamicResource Px}" FontSize="18" Margin="0" Background="#FF5555"/><TextBlock Text="Link this PC" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="Download" Content="STORE" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Open avatar store" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="Sync" Content="SYNC" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Find new downloads" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="Run" Content="RUN" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Download Drive link" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+              </UniformGrid>
+              <UniformGrid x:Name="TilesB" Rows="2" Columns="2" Visibility="Collapsed">
+                <Grid Margin="3"><Button x:Name="MapOwn" Content="MY AVI" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Pick your avatar" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="UCheck" Content="CHECK" Style="{DynamicResource Px}" FontSize="18" Margin="0" IsEnabled="False"/><TextBlock Text="Test the mapping" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="Approve" Content="APPROVE" Style="{DynamicResource Px}" FontSize="18" Margin="0" IsEnabled="False"/><TextBlock Text="Open in Unity" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Border BorderBrush="#55FFFF" BorderThickness="2" Margin="3" Padding="10"><TextBlock x:Name="TileBInfo" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap" VerticalAlignment="Center"/></Border>
+              </UniformGrid>
+              <UniformGrid x:Name="TilesC" Rows="2" Columns="2" Visibility="Collapsed">
+                <Grid Margin="3"><Button x:Name="Upload" Content="UPLOAD 1/2" Style="{DynamicResource Px}" FontSize="18" Margin="0" IsEnabled="False"/><TextBlock Text="Check, then open" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="OpenHub" Content="HUB" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Open Unity Hub" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="OpenVrc" Content="MY AVATARS" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="See on VRChat" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Border BorderBrush="#55FFFF" BorderThickness="2" Margin="3" Padding="10"><TextBlock x:Name="UpCheck" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap" VerticalAlignment="Center" Text="UPLOAD 1/2 checks what is ready"/></Border>
+              </UniformGrid>
+            </Grid>
+          </Grid>
+          <Border Grid.Column="2" BorderBrush="#55FFFF" BorderThickness="2" Padding="10">
+            <Grid>
+              <DockPanel x:Name="Slide2" Visibility="Collapsed">
+                <Button DockPanel.Dock="Top" x:Name="TwoDown" Content="2-CLICK DOWNLOAD 1/2" Style="{DynamicResource Px}" FontSize="18" Padding="0,10" Margin="0,0,0,6" IsEnabled="False"/>
+                <TextBlock DockPanel.Dock="Top" x:Name="Links" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <TextBlock DockPanel.Dock="Top" x:Name="PairCode" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <DockPanel DockPanel.Dock="Top">
+                  <Button DockPanel.Dock="Right" x:Name="FindDrive" Content="FIND" Style="{DynamicResource Px}" FontSize="14" Width="56" Padding="0" Margin="6,0,0,0"/>
+                  <TextBox x:Name="LinkBox" FontSize="18" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" BorderThickness="2" CaretBrush="#FFFFFF" Padding="4" VerticalContentAlignment="Center"/>
+                </DockPanel>
+                <TextBlock DockPanel.Dock="Top" x:Name="LinkHint" Visibility="Collapsed"/>
+                <Grid DockPanel.Dock="Top" x:Name="FetchBox" Height="16" Margin="0,6,0,0"><Border BorderBrush="#FFFFFF" BorderThickness="2"/><Border x:Name="FetchFill" Background="#55FFFF" HorizontalAlignment="Left" Width="0" Margin="2"/></Grid>
+                <TextBlock DockPanel.Dock="Top" x:Name="FetchText" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,2,0,0">
+                  <Button x:Name="Get" Content="GET" Style="{DynamicResource Px}" Visibility="Collapsed"/>
+                  <Button x:Name="Unpack" Content="UNPACK" Style="{DynamicResource Px}" Visibility="Collapsed" Margin="0"/>
+                  <TextBlock x:Name="Flash" Text="[v] SYNCED" FontSize="18" FontWeight="Bold" Foreground="#55FF55" Opacity="0"/>
+                </StackPanel>
+                <Border DockPanel.Dock="Top" x:Name="UpTile" Visibility="Collapsed" Height="0"><Button x:Name="UpGo" Content="CONTINUE" Style="{DynamicResource Px}"/></Border>
+                <Grid DockPanel.Dock="Top" x:Name="ResultBox" Visibility="Collapsed" Margin="0,6,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="132"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Border BorderBrush="#55FFFF" BorderThickness="2" Width="124" Height="70" HorizontalAlignment="Left"><Image x:Name="FeatureImg" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/></Border>
+                  <TextBlock Grid.Column="1" x:Name="ResultText" FontSize="18" FontWeight="Bold" Foreground="#55FF55" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </Grid>
+                <TextBlock DockPanel.Dock="Bottom" x:Name="SyncWhere" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,6,0,0"><StackPanel><StackPanel x:Name="Catalog" Visibility="Collapsed"/><StackPanel x:Name="SyncList"/></StackPanel></ScrollViewer>
+              </DockPanel>
+              <DockPanel x:Name="Slide3" Visibility="Collapsed">
+                <TextBlock DockPanel.Dock="Top" Text="AVATAR" FontSize="18" FontWeight="Bold" Foreground="#FFFF55"/>
+                <ListBox DockPanel.Dock="Top" x:Name="AviList" Height="76" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="18"/>
+                <TextBlock DockPanel.Dock="Top" Text="PART" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,6,0,0"/>
+                <ComboBox DockPanel.Dock="Top" x:Name="PartPick" FontSize="18"/>
+                <TextBlock DockPanel.Dock="Top" Text="ITEM" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,6,0,0"/>
+                <ListBox DockPanel.Dock="Top" x:Name="ItemList" Height="76" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="18"/>
+                <StackPanel DockPanel.Dock="Top" x:Name="MapRows" Margin="0,6,0,0"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="MapSteps" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap"/></ScrollViewer>
+              </DockPanel>
+              <StackPanel x:Name="Slide4" Visibility="Collapsed">
+                <TextBlock Text="2-CLICK UPLOAD" FontSize="18" FontWeight="Bold" Foreground="#FFFF55"/>
+                <TextBlock x:Name="Slide4Text" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
       </Grid>
     </DockPanel>
   </Grid>
 </Window>
 '@
+  if (-not $SnapDir) {
+    $createdNew = $false
+    $script:MenuMutex = New-Object System.Threading.Mutex($true, 'Local\WAOV-We-Are-One-Voice-Menu', [ref]$createdNew)
+    if (-not $createdNew) { Write-Log 'WAOV-I68' 'a menu is already open, not opening a second one'; return }
+  }
   $w = New-Xaml $x
+  $fromApp = ($Here -like (Join-Path $AppRoot '*'))
+  $w.Title = "We Are One Voice v$KitVersion" + $(if ($fromApp) { '' } else { ' (repo copy)' })
   $w.Resources.MergedDictionaries.Add((New-Xaml $Styles))
   try { $w.Icon = Img 'waov.ico' } catch { }
-  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Mute','Next','Back','Recheck','Slide1','Slide2','Sync','Flash','SyncWhere','SyncList','Stamp','StampNote') { $g[$n] = $w.FindName($n) }
+  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','CopyBadge','CopyBadgeText','FindDrive','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
+  if (-not $script:HasMap) { $g.Dot3.Visibility = 'Collapsed' }
   $g.Stamp.Text = "v$KitVersion"
   if ($script:UpdateNote -and $script:UpdateNote -ne 'offline') { $g.Stamp.Foreground = '#FFFF55'; $g.StampNote.Text = 'UPDATE AVAILABLE: ' + $script:UpdateNote }
   elseif ($script:UpdateNote -eq 'offline') { $g.StampNote.Text = 'offline, not checked' }
   if ($script:Muted) { $g.Mute.Content = 'SOUND ON' }
 
   $render1 = {
-    $g.Slide1.Children.Clear()
+    $g.Rows1.Children.Clear()
     foreach ($t in $Tools) {
       $ok = [bool]$script:ToolState[$t.Key]
-      $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,14'; $row.LastChildFill = $false
+      $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,4'; $row.MinHeight = 32; $row.LastChildFill = $false
       $mark = New-Object System.Windows.Controls.TextBlock
-      $mark.FontSize = 22; $mark.FontWeight = 'Bold'; $mark.Width = 56; $mark.VerticalAlignment = 'Center'
+      $mark.FontSize = 18; $mark.FontWeight = 'Bold'; $mark.Width = 56; $mark.VerticalAlignment = 'Center'
       if ($ok) { $mark.Text = '[v]'; $mark.Foreground = '#55FF55' } else { $mark.Text = '[X]'; $mark.Foreground = '#FF5555' }
       $lab = New-Object System.Windows.Controls.TextBlock
       $lab.Text = $t.Label; $lab.FontSize = 18; $lab.FontWeight = 'Bold'; $lab.Foreground = '#FFFFFF'; $lab.VerticalAlignment = 'Center'
       [System.Windows.Controls.DockPanel]::SetDock($mark, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($lab, 'Left')
       [void]$row.Children.Add($mark); [void]$row.Children.Add($lab)
       if ($ok) {
-        $st = New-Object System.Windows.Controls.TextBlock; $st.Text = 'installed'; $st.FontSize = 15; $st.Foreground = '#55FF55'; $st.VerticalAlignment = 'Center'
+        $st = New-Object System.Windows.Controls.TextBlock; $st.Text = 'installed'; $st.FontSize = 18; $st.Foreground = '#55FF55'; $st.VerticalAlignment = 'Center'
+        $slot = New-Object System.Windows.Controls.Border; $slot.Width = 40
+        [System.Windows.Controls.DockPanel]::SetDock($slot, 'Right'); [void]$row.Children.Add($slot)
         [System.Windows.Controls.DockPanel]::SetDock($st, 'Right'); [void]$row.Children.Add($st)
       } else {
         $btn = New-Object System.Windows.Controls.Button
         $btn.Style = $w.FindResource('Px'); $btn.Tag = $t
+        $btn.Width = 40; $btn.Height = 32; $btn.Padding = '0'; $btn.Margin = '0'; $btn.FontSize = 14
         $needHub = ($t.Key -eq 'Unity' -and -not $script:ToolState['UnityHub'])
         $noWinget = (-not (Get-Command winget -ErrorAction SilentlyContinue)) -and $t.Winget
-        if ($needHub) { $btn.Content = 'NEEDS UNITY HUB'; $btn.IsEnabled = $false }
-        elseif ($noWinget -or $script:GetIt[$t.Key]) { $btn.Content = 'GET IT' }
-        else { $btn.Content = 'INSTALL AND CHECK' }
+        $why = 'missing'
+        if ($needHub) { $btn.Content = '--'; $btn.IsEnabled = $false; $why = 'needs Hub' }
+        elseif ($noWinget -or $script:GetIt[$t.Key]) { $btn.Content = 'WEB' }
+        else { $btn.Content = 'GET' }
         $btn.Add_Click({ param($s, $e) Play-Beep; & $installTool $s })
-        [System.Windows.Controls.DockPanel]::SetDock($btn, 'Right'); [void]$row.Children.Add($btn)
+        $st = New-Object System.Windows.Controls.TextBlock; $st.Text = $why; $st.FontSize = 18; $st.Foreground = '#FFFF55'; $st.VerticalAlignment = 'Center'; $st.Margin = '0,0,10,0'
+        [System.Windows.Controls.DockPanel]::SetDock($btn, 'Right'); [System.Windows.Controls.DockPanel]::SetDock($st, 'Right')
+        [void]$row.Children.Add($btn); [void]$row.Children.Add($st)
       }
-      [void]$g.Slide1.Children.Add($row)
+      [void]$g.Rows1.Children.Add($row)
     }
+    $g.Rows1b.Children.Clear()
+    $sdkOk = Test-SdkProject
+    $paired = Test-Paired
+    foreach ($info in @(
+        @('VRChat Avatar SDK', $sdkOk, 'add a project'),
+        @('Paired', $paired, 'pair in BUILD'))) {
+      $r = New-Object System.Windows.Controls.DockPanel; $r.Margin = '0,0,0,4'; $r.MinHeight = 32; $r.LastChildFill = $false
+      $m = New-Object System.Windows.Controls.TextBlock; $m.FontSize = 18; $m.FontWeight = 'Bold'; $m.Width = 56; $m.VerticalAlignment = 'Center'
+      if ($info[1]) { $m.Text = '[v]'; $m.Foreground = '#55FF55' } else { $m.Text = '[X]'; $m.Foreground = '#FF5555' }
+      $l = New-Object System.Windows.Controls.TextBlock; $l.Text = $info[0]; $l.FontSize = 18; $l.FontWeight = 'Bold'; $l.Foreground = '#FFFFFF'; $l.VerticalAlignment = 'Center'
+      $h = New-Object System.Windows.Controls.TextBlock; $h.FontSize = 18; $h.VerticalAlignment = 'Center'; $h.Margin = '0,0,8,0'
+      if ($info[1]) { $h.Text = 'ready'; $h.Foreground = '#55FF55' } else { $h.Text = $info[2]; $h.Foreground = '#FFFF55' }
+      [System.Windows.Controls.DockPanel]::SetDock($m, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($l, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($h, 'Right')
+      [void]$r.Children.Add($m); [void]$r.Children.Add($l)
+      $slot = New-Object System.Windows.Controls.Border; $slot.Width = 40
+      [System.Windows.Controls.DockPanel]::SetDock($slot, 'Right'); [void]$r.Children.Add($slot)
+      [void]$r.Children.Add($h); [void]$g.Rows1b.Children.Add($r)
+    }
+    $miss = @($Tools | Where-Object { -not $script:ToolState[$_.Key] }).Count
+    if (-not ($script:QTimer2 -and $script:QTimer2.IsEnabled)) {
+      if ($miss) { $g.Go.IsEnabled = $true; $g.GoText.Text = "$miss missing"; & $setBar 0 '' }
+      else { $g.Go.IsEnabled = $true; $g.GoText.Text = '[v] All set'; & $setBar 1 '' }
+    }
+    if ($paintDots) { & $paintDots }
   }
   $script:GetIt = @{}
+  $script:Queue = @(); $script:QPos = 0; $script:QProc = $null; $script:QPhase = ''; $script:QStart = Get-Date; $script:QTimer2 = $null
+  $setBar = {
+    param([double]$f, [string]$txt)
+    $wd = [math]::Max(0, $g.BarBox.ActualWidth - 6)
+    $g.BarFill.Width = [math]::Max(0, [math]::Min(1, $f)) * $wd
+    if ($txt) { $g.GoText.Text = $txt }
+  }
+  # starts the process for the tool at the head of the queue (winget, Unity Hub headless, or pip); $false = nothing can run
+  $startPhase = {
+    $key = $script:Queue[$script:QPos]
+    $t = $Tools | Where-Object { $_.Key -eq $key } | Select-Object -First 1
+    $script:QPhase = ''
+    if ($key -eq 'Unity') {
+      $hub = Get-HubExe; if (-not $hub -and -not $DryRun) { return $false }
+      $file = $hub; $argv = @('--', '--headless', 'install', '--version', $UnityVersion, '--changeset', $UnityChangeset, '--module', 'windows-mono'); $script:QPhase = 'hub'
+    } elseif ($key -eq 'Python' -and (Get-PythonExe)) {
+      $file = Get-PythonExe; $argv = @('-m', 'pip', 'install', '--user', '--quiet', 'gdown', 'pillow'); $script:QPhase = 'pip'
+    } else {
+      if (-not $DryRun -and -not (Get-Command winget -ErrorAction SilentlyContinue)) { return $false }
+      if (-not $t.Winget -and -not $DryRun) { return $false }
+      $file = 'winget'; $argv = @('install', '--id', $t.Winget, '--exact', '--silent', '--accept-package-agreements', '--accept-source-agreements'); $script:QPhase = 'winget'
+    }
+    if ($DryRun) { $file = 'cmd.exe'; $argv = @('/c', 'timeout /t 2 >nul') }
+    $script:QStart = Get-Date
+    try { $script:QProc = Start-Process -FilePath $file -ArgumentList $argv -PassThru -WindowStyle Hidden } catch { $script:QProc = $null; return $false }
+    return $true
+  }
+  $runQueue = {
+    param($keys)
+    if ($script:QTimer2 -and $script:QTimer2.IsEnabled) { return }
+    $script:Queue = @($keys | Where-Object { $_ }); $script:QPos = 0; $script:QProc = $null; $script:QFail = @()
+    if (-not $script:Queue.Count) { & $setBar 1 '[v] All set'; return }
+    $g.Go.IsEnabled = $false
+    $script:QTimer2 = New-Object System.Windows.Threading.DispatcherTimer; $script:QTimer2.Interval = [TimeSpan]::FromSeconds(1)
+    $script:QTimer2.Add_Tick({
+      $finish = {
+        $script:QTimer2.Stop(); $g.Go.IsEnabled = $true
+        if ($script:QFail.Count) { $g.GoText.Text = 'Some tools need the GET IT button: ' + ($script:QFail -join ', ') } else { $g.GoText.Text = '[v] All set' }
+        & $setBar 1 ''; & $render1
+      }
+      if (-not $script:QProc) {
+        while ($script:QPos -lt $script:Queue.Count -and (Test-Tool $script:Queue[$script:QPos])) { $script:ToolState[$script:Queue[$script:QPos]] = $true; $script:QPos++ }
+        if ($script:QPos -ge $script:Queue.Count) { & $finish; return }
+        $k = $script:Queue[$script:QPos]; $lab = ($Tools | Where-Object { $_.Key -eq $k }).Label
+        if ($k -eq 'Unity' -and -not (Test-Tool 'UnityHub')) { $script:QFail += $lab; $script:GetIt[$k] = $true; Write-Log 'WAOV-E14' "$lab skipped, Unity Hub is not installed"; $script:QPos++; return }
+        if (-not (& $startPhase)) { $script:QFail += $lab; $script:GetIt[$k] = $true; Write-Log 'WAOV-E14' "$lab could not start, GET IT offered"; $script:QPos++; & $render1; return }
+        return
+      }
+      $k = $script:Queue[$script:QPos]; $lab = ($Tools | Where-Object { $_.Key -eq $k }).Label
+      $secs = ((Get-Date) - $script:QStart).TotalSeconds
+      & $setBar (($script:QPos + [math]::Min(0.9, $secs / 150)) / $script:Queue.Count) ("{0} of {1}: installing {2} ..." -f ($script:QPos + 1), $script:Queue.Count, $lab)
+      if ($script:QProc.HasExited) {
+        if ($DryRun) { $script:DrySet[$k] = $true }
+        $ok = Test-Tool $k
+        if (-not $ok -and $k -eq 'Python' -and $script:QPhase -eq 'winget' -and (Get-PythonExe)) { if (& $startPhase) { return } }   # Python is in, now add gdown and pillow
+        $script:ToolState[$k] = $ok
+        if ($ok) { Write-Log 'WAOV-I14' "$lab installed by the buyer's GO click and verified" }
+        else { Write-Log 'WAOV-E14' "$lab install failed (exit $($script:QProc.ExitCode)), GET IT offered"; $script:GetIt[$k] = $true; $script:QFail += $lab }
+        $script:QProc = $null; $script:QPos++
+        & $render1
+      }
+    })
+    $script:QTimer2.Start()
+  }
   $installTool = {
     param($btn)
     $t = $btn.Tag
-    if ([string]$btn.Content -eq 'GET IT') { Start-Process $t.Page; return }
-    $btn.IsEnabled = $false; $btn.Content = 'INSTALLING...'
-    if ($t.Key -eq 'Unity') {
-      $hub = Get-HubExe
-      $p = Start-Process -FilePath $hub -ArgumentList @('--', '--headless', 'install', '--version', $UnityVersion, '--changeset', $UnityChangeset, '--module', 'windows-mono') -PassThru -WindowStyle Hidden
-    } else {
-      $p = Start-Process -FilePath 'winget' -ArgumentList @('install', '--id', $t.Winget, '--exact', '--silent', '--accept-package-agreements', '--accept-source-agreements') -PassThru -WindowStyle Hidden
-    }
-    $timer = New-Object System.Windows.Threading.DispatcherTimer; $timer.Interval = [TimeSpan]::FromSeconds(2)
-    $timer.Tag = @{ P = $p; T = $t }
-    $timer.Add_Tick({ param($s, $e)
-      $d = $s.Tag
-      if (-not $d.P.HasExited) { return }
-      $s.Stop()
-      $ok = Test-Tool $d.T.Key
-      $script:ToolState[$d.T.Key] = $ok
-      if ($ok) { Write-Log 'WAOV-I14' "$($d.T.Label) installed by the buyer's click and verified" }
-      else { Write-Log 'WAOV-E14' "$($d.T.Label) install failed (exit $($d.P.ExitCode)), GET IT offered"; $script:GetIt[$d.T.Key] = $true }
-      & $render1
-    })
-    $timer.Start()
+    if ([string]$btn.Content -eq 'WEB') { Start-Process $t.Page; return }
+    & $runQueue @($t.Key)
   }
 
   $syncNow = {
+    $addTile = { param($tb, [string]$edge) $b = New-Object System.Windows.Controls.Border; $b.BorderBrush = $edge; $b.BorderThickness = [System.Windows.Thickness]2; $b.Padding = '8,3,8,3'; $b.Margin = '8,0,0,4'; $tb.Margin = '0'; $b.Child = $tb; [void]$g.SyncList.Children.Add($b) }
     $g.SyncList.Children.Clear()
-    $g.SyncWhere.Text = $AssetsRoot
+    $g.SyncWhere.Text = 'Documents\WAOV assets'
     $total = 0
     foreach ($k in $Sub.Keys) {
       $h = New-Object System.Windows.Controls.TextBlock
-      $h.Text = ($Sub[$k] -replace '^WAOV ', '').ToUpper(); $h.FontSize = 17; $h.FontWeight = 'Bold'; $h.Foreground = '#FFFF55'; $h.Margin = '0,10,0,4'
+      $h.Text = ($Sub[$k] -replace '^WAOV ', '').ToUpper(); $h.FontSize = 18; $h.FontWeight = 'Bold'; $h.Foreground = '#FFFF55'; $h.Margin = '0,10,0,4'
       [void]$g.SyncList.Children.Add($h)
       $dir = Join-Path $AssetsRoot $Sub[$k]
       $files = @(Get-ChildItem -Path $dir -File -ErrorAction SilentlyContinue)
-      if (-not $files.Count) {
-        $e = New-Object System.Windows.Controls.TextBlock; $e.Text = '  nothing here yet'; $e.FontSize = 14; $e.Foreground = '#AAAAAA'
+      $dirs = @(Get-ChildItem -Path $dir -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'unpacked.json') })
+      if (-not $files.Count -and -not $dirs.Count) {
+        $e = New-Object System.Windows.Controls.TextBlock; $e.Text = '  nothing here yet'; $e.FontSize = 18; $e.Foreground = '#FFFFFF'
         [void]$g.SyncList.Children.Add($e)
       }
       foreach ($f in $files) {
-        $line = New-Object System.Windows.Controls.TextBlock; $line.FontSize = 14; $line.Margin = '12,0,0,2'; $line.TextWrapping = 'Wrap'
+        $line = New-Object System.Windows.Controls.TextBlock; $line.FontSize = 18; $line.Margin = '12,0,0,2'; $line.TextWrapping = 'Wrap'
         if ($f.Name -match $NamePattern -and $f.Name.Substring(0,3) -eq $k) {
           $code = $f.Name.Substring(4, 5); $dt = $f.Name.Substring(10, 13)
           $store = if ($code[1] -eq '1') { 'store' } else { 'regular' }
@@ -447,11 +703,17 @@ function Show-Menu {
           $when = '{0}/{1}/{2} {3}:{4}' -f $dt.Substring(0,2), $dt.Substring(2,2), $dt.Substring(4,4), $dt.Substring(9,2), $dt.Substring(11,2)
           $line.Text = "$($Sub[$k])\$($f.Name)   $store $kind, $when"; $line.Foreground = '#FFFFFF'; $total++
         } else {
-          $line.Text = "$($Sub[$k])\$($f.Name)   not a WAOV asset"; $line.Foreground = '#555555'
+          $line.Text = "$($Sub[$k])\$($f.Name)   not a WAOV asset"; $line.Foreground = '#AAAAAA'
         }
-        [void]$g.SyncList.Children.Add($line)
+        & $addTile $line $(if ($line.Text -match 'not a WAOV asset') { '#AAAAAA' } else { '#55FFFF' })
+      }
+      foreach ($d in $dirs) {
+        $dl = New-Object System.Windows.Controls.TextBlock; $dl.FontSize = 18; $dl.Margin = '12,0,0,2'; $dl.TextWrapping = 'Wrap'; $dl.Foreground = '#55FF55'
+        $dl.Text = "$($Sub[$k])\$($d.Name)   unpacked"; $total++
+        & $addTile $dl '#55FF55'
       }
     }
+    if ($total -gt 0) { $script:Ready4 = $true; if ($paintDots) { & $paintDots } }
     Write-Log 'WAOV-I09' "sync scan finished, $total WAOV assets found"
     $a = New-Object System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames
     foreach ($kf in @(@(0, 0), @(0.15, 1), @(0.9, 1), @(1.6, 0))) {
@@ -460,35 +722,502 @@ function Show-Menu {
     if ($SnapDir) { $g.Flash.Opacity = 1 } else { $g.Flash.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $a) }
   }
 
+  # ---------- slider 3: MAP ITEM TO AVATAR (helpers in map-avatar.ps1) ----------
+  $script:MapRows = @()
+  $fillLists = {
+    $g.AviList.Items.Clear(); $script:AviChoices = @(Get-AvatarChoices)
+    foreach ($a in $script:AviChoices) { [void]$g.AviList.Items.Add(('{0}   ({1})' -f $a.name, $a.from)) }
+    if (-not $script:AviChoices.Count) { [void]$g.AviList.Items.Add('no avatar yet: MAP YOUR OWN') }
+    $g.PartPick.Items.Clear(); $script:Parts = @(Get-BodyParts); foreach ($p in $script:Parts) { [void]$g.PartPick.Items.Add($p.label) }
+    $g.ItemList.Items.Clear(); $script:ItemChoices = @(Get-UnpackedItems)
+    foreach ($i in $script:ItemChoices) { [void]$g.ItemList.Items.Add(('{0}   {1}' -f $i.name, $(if ($i.item) { $i.item.bone } else { 'no item.json' }))) }
+    if (-not $script:ItemChoices.Count) { [void]$g.ItemList.Items.Add('no items yet: GET, then UNPACK') }
+    $g.TileBInfo.Text = ("AVATARS {0}`nITEMS {1}" -f $script:AviChoices.Count, $script:ItemChoices.Count)
+  }
+  $render3 = {
+    $g.MapRows.Children.Clear(); $g.Approve.IsEnabled = $false
+    $g.UCheck.IsEnabled = $false
+    $ai = $g.AviList.SelectedIndex; $ii = $g.ItemList.SelectedIndex; $pi = $g.PartPick.SelectedIndex
+    if ($ai -ge 0 -and $ai -lt $script:AviChoices.Count -and $ii -ge 0 -and $ii -lt $script:ItemChoices.Count -and $pi -lt 0) {
+      $want = [string]$script:ItemChoices[$ii].item.bone   # preselect the body part the item was made for
+      for ($k = 0; $k -lt $script:Parts.Count; $k++) { if ($script:Parts[$k].role -eq $want) { $g.PartPick.SelectedIndex = $k; return } }
+    }
+    if ($ai -lt 0 -or $ai -ge $script:AviChoices.Count -or $ii -lt 0 -or $ii -ge $script:ItemChoices.Count -or $pi -lt 0) {
+      $t = New-Object System.Windows.Controls.TextBlock; $t.Text = 'Pick avatar, part, item.'; $t.FontSize = 18; $t.Foreground = '#FFFFFF'
+      [void]$g.MapRows.Children.Add($t); return
+    }
+    $script:MapPick = @{ Avi = $script:AviChoices[$ai]; Item = $script:ItemChoices[$ii]; Part = $script:Parts[$pi] }
+    $script:MapRows = @(Test-MapPicks $script:MapPick.Avi.path $script:MapPick.Part $script:MapPick.Item)
+    foreach ($r in $script:MapRows) {
+      $row = New-Object System.Windows.Controls.TextBlock; $row.FontSize = 18; $row.Margin = '0,0,0,3'; $row.TextWrapping = 'Wrap'
+      switch ($r.state) { 'ok' { $m = '[v]'; $c = '#55FF55' } 'warn' { $m = '[!]'; $c = '#FFFF55' } default { $m = '[X]'; $c = '#FF5555' } }
+      $row.Text = ('{0} {1}: {2}' -f $m, $r.label, $r.note); $row.Foreground = $c
+      if ($r.state -ne 'ok') { $row.Text += "  ($($r.code))" }
+      [void]$g.MapRows.Children.Add($row)
+    }
+    $g.UCheck.IsEnabled = -not ($script:MapRows | Where-Object { $_.state -eq 'bad' })   # APPROVE waits for the Unity check
+    $g.MapSteps.Text = 'Fast check done. Click RUN UNITY CHECK to prove the mapping (about a minute).'
+  }
+  if ($script:HasMap) {
+    $g.AviList.Add_SelectionChanged({ & $render3 })
+    $g.ItemList.Add_SelectionChanged({ & $render3 })
+    $g.PartPick.Add_SelectionChanged({ & $render3 })
+    $g.UCheck.Add_Click({
+      Play-Beep; $g.UCheck.IsEnabled = $false; $g.MapSteps.Foreground = '#FFFF55'
+      $script:UJob = Start-UnityMapCheck $script:MapPick.Avi.path $script:MapPick.Part $script:MapPick.Item
+      $script:UDots = 0
+      $script:UTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:UTimer.Interval = [TimeSpan]::FromSeconds(1)
+      $script:UTimer.Add_Tick({
+        $st = Read-UnityMapCheck $script:UJob
+        if (-not $st.done) {
+          $script:UDots = ($script:UDots + 1) % 4
+          $word = @{ copy = 'copying your project to a safe temp folder'; unity = 'Unity is checking in the background' }[[string]$st.stage]
+          $g.MapSteps.Text = "$word$('.' * ($script:UDots + 1))   ($($st.minutes) min)`nYou can keep using the menu."; return
+        }
+        $script:UTimer.Stop(); & $script:UFinish $st.result
+      })
+      $script:UTimer.Start()
+    })
+    $script:UFinish = {
+      param($res)
+      foreach ($r in $res.rows) {
+        $row = New-Object System.Windows.Controls.TextBlock; $row.FontSize = 18; $row.Margin = '0,0,0,3'; $row.TextWrapping = 'Wrap'
+        switch ($r.state) { 'ok' { $m = '[v]'; $c = '#55FF55' } 'warn' { $m = '[!]'; $c = '#FFFF55' } default { $m = '[X]'; $c = '#FF5555' } }
+        $row.Text = ('{0} UNITY {1}: {2}' -f $m, $r.label, $r.note); $row.Foreground = $c; [void]$g.MapRows.Children.Add($row)
+      }
+      if ($res.pass) { $g.Approve.IsEnabled = $true; $g.MapSteps.Text = '[v] Mapping proven in Unity. APPROVE opens your real project.'; $g.MapSteps.Foreground = '#55FF55' }
+      else { $g.UCheck.IsEnabled = $true; $g.MapSteps.Text = 'The Unity check found a problem (red rows). Fix it and run again.'; $g.MapSteps.Foreground = '#FF5555' }
+    }
+    $g.MapOwn.Add_Click({
+      Play-Beep
+      $d = New-Object System.Windows.Forms.FolderBrowserDialog
+      $d.Description = 'Pick your avatar''s Unity project folder (the one with Assets and Packages inside)'
+      if ($d.ShowDialog() -eq 'OK') { Save-Avatar $d.SelectedPath; & $fillLists; $g.AviList.SelectedIndex = 0 }
+    })
+    $g.Approve.Add_Click({
+      Play-Beep
+      $g.Approve.IsEnabled = $false
+      try {
+        $vcc = Open-UnpackedInUnity $script:MapPick.Avi.path $script:MapPick.Item
+        $g.MapSteps.Text = "VCC: $vcc. Unity is opening.`nDo these in Unity:`n`n" + ((Get-UnpackedSteps $script:MapPick.Item $script:MapPick.Part) -join "`n")
+        $g.MapSteps.Foreground = '#FFFFFF'; $script:MapDone = $true; & $paintDots
+      } catch {
+        $g.MapSteps.Text = 'problem: ' + $_.Exception.Message; $g.MapSteps.Foreground = '#FF5555'; $g.Approve.IsEnabled = $true
+      }
+    })
+  }
+
+  $script:Slide = 1; $script:Skip1 = $false; $script:Ready4 = $false; $script:MapDone = $false
+  $allGreen = { -not (@($Tools | Where-Object { -not $script:ToolState[$_.Key] }).Count) }
+  $reachable = {
+    param([int]$n)
+    if ($SnapDir) { return $true }
+    switch ($n) {
+      1 { return $true }
+      2 { return [bool]((& $allGreen) -or $script:Skip1) }
+      3 { return [bool]($script:HasMap -and ((& $allGreen) -or $script:Skip1)) }
+      4 { return [bool]((& $allGreen) -or $script:Skip1) }
+    }
+    return $false
+  }
+  $paintDots = {
+    $ok2 = [bool](& $reachable 2)
+    if ($script:Slide -eq 1) { $m1 = '(o) '; $c1 = '#FFFFFF' } elseif (& $allGreen) { $m1 = '[v] '; $c1 = '#55FF55' } else { $m1 = '( ) '; $c1 = '#AAAAAA' }
+    $g.Dot1.Text = $m1 + '1 CHECKS'; $g.Dot1.Foreground = $c1
+    if ($script:Slide -ge 2) { $m2 = '(o) '; $c2 = '#FFFFFF' } elseif ($script:Ready4) { $m2 = '[v] '; $c2 = '#55FF55' } elseif ($ok2) { $m2 = '( ) '; $c2 = '#AAAAAA' } else { $m2 = '( ) '; $c2 = '#666666' }
+    $g.Dot2.Text = $m2 + '2 BUILD'; $g.Dot2.Foreground = $c2
+    $g.Dot2.Cursor = $(if ($ok2) { 'Hand' } else { 'Arrow' })
+    $g.TabA.IsEnabled = $ok2; $g.TabB.IsEnabled = [bool](& $reachable 3); $g.TabC.IsEnabled = [bool](& $reachable 4)
+  }
+  # typewriter: when a page opens, its text types out line by line (about a second, never longer). Text another part of the
+  # launcher writes while it types is left alone.
+  $script:TypeTimer = $null; $script:TypeItems = @(); $script:TypeIdx = 0; $script:TypeStep = 2
+  $typeIn = {
+    param($root)
+    if ($script:TypeTimer) { $script:TypeTimer.Stop(); foreach ($it in $script:TypeItems) { if ($it.el.Text -eq $it.shown) { $it.el.Text = $it.full } } }
+    $items = New-Object System.Collections.ArrayList
+    $walk = {
+      param($el)
+      if ($el -is [System.Windows.Controls.TextBlock]) { if ($el.Visibility -eq 'Visible' -and $el.Text) { [void]$items.Add(@{ el = $el; full = [string]$el.Text; shown = ''; pos = 0 }) }; return }
+      if ($el -is [System.Windows.UIElement] -and $el.Visibility -ne 'Visible') { return }
+      foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($el)) { if ($c -is [System.Windows.DependencyObject]) { & $walk $c } }
+    }
+    & $walk $root
+    if (-not $items.Count) { return }
+    $total = 0; foreach ($it in $items) { $total += $it.full.Length }
+    $script:TypeStep = [math]::Max(2, [int][math]::Ceiling($total / 50))
+    foreach ($it in $items) { $it.el.Text = '' }
+    $script:TypeItems = $items; $script:TypeIdx = 0
+    $script:TypeTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:TypeTimer.Interval = [TimeSpan]::FromMilliseconds(20)
+    $script:TypeTimer.Add_Tick({
+      if ($script:TypeIdx -ge $script:TypeItems.Count) { $script:TypeTimer.Stop(); return }
+      $it = $script:TypeItems[$script:TypeIdx]
+      if ($it.el.Text -ne $it.shown) { $script:TypeIdx++; return }
+      $it.pos = [math]::Min($it.full.Length, $it.pos + $script:TypeStep)
+      if ($it.pos -ge $it.full.Length) { $it.shown = $it.full; $script:TypeIdx++ } else { $it.shown = $it.full.Substring(0, $it.pos) + '_' }
+      $it.el.Text = $it.shown
+    })
+    $script:TypeTimer.Start()
+  }
   $go = {
     param([int]$n)
-    if ($n -eq 1) { $g.Slide1.Visibility = 'Visible'; $g.Slide2.Visibility = 'Collapsed'; $g.Dot1.Text = '(o) 1 RUN THE CHECK'; $g.Dot1.Foreground = '#FFFFFF'; $g.Dot2.Text = '( ) 2 SYNC YOUR WAOV ASSETS'; $g.Dot2.Foreground = '#AAAAAA'; $g.Next.Visibility = 'Visible'; $g.Recheck.Visibility = 'Visible'; $g.Back.Visibility = 'Collapsed' }
-    else { $g.Slide1.Visibility = 'Collapsed'; $g.Slide2.Visibility = 'Visible'; $g.Dot1.Text = '( ) 1 RUN THE CHECK'; $g.Dot1.Foreground = '#AAAAAA'; $g.Dot2.Text = '(o) 2 SYNC YOUR WAOV ASSETS'; $g.Dot2.Foreground = '#FFFFFF'; $g.Next.Visibility = 'Collapsed'; $g.Recheck.Visibility = 'Collapsed'; $g.Back.Visibility = 'Visible' }
+    if ($n -lt 1) { $n = 1 }; if ($n -gt 4) { $n = 4 }
+    if (-not (& $reachable $n)) { return }
+    $script:Slide = $n
+    $g.Slide1.Visibility = $(if ($n -eq 1) { 'Visible' } else { 'Collapsed' })
+    $g.Build.Visibility = $(if ($n -ge 2) { 'Visible' } else { 'Collapsed' })
+    $pan = @($g.Slide2, $g.Slide3, $g.Slide4); $til = @($g.TilesA, $g.TilesB, $g.TilesC); $tab = @($g.TabA, $g.TabB, $g.TabC)
+    for ($i = 0; $i -lt 3; $i++) {
+      $on = ($n -eq $i + 2)
+      $v = $(if ($on) { 'Visible' } else { 'Collapsed' })
+      $pan[$i].Visibility = $v; $til[$i].Visibility = $v
+      $tab[$i].Background = $(if ($on) { '#FFFF55' } else { '#AAAAAA' })
+    }
+    & $paintDots
+    $g.Next.Visibility = $(if ($n -eq 1) { 'Visible' } else { 'Collapsed' })
+    $g.Back.Visibility = $(if ($n -gt 1) { 'Visible' } else { 'Collapsed' })
+    $g.Recheck.Visibility = $(if ($n -eq 1) { 'Visible' } else { 'Collapsed' })
+    if ($n -eq 3) { & $fillLists; & $render3 }
+    if ($n -eq 4) {
+      $g.Upload.IsEnabled = [bool]$script:Ready4
+      $g.Slide4Text.Text = "1  Open Unity 2022.3 with your avatar project (HUB).`n2  Open VRChat SDK > Show Control Panel.`n3  Sign in to VRChat yourself. We never see your password.`n4  Builder tab, then Build and Publish yourself.`n5  MY AVATARS shows it on your account."
+    }
+    & $typeIn $(if ($n -eq 1) { $g.Slide1 } else { $pan[$n - 2] })
   }
-  $g.Next.Add_Click({ Play-Beep; & $go 2 })
+  $g.Next.Add_Click({ Play-Beep; $script:Skip1 = $true; & $go 2 })
   $g.Back.Add_Click({ Play-Beep; & $go 1 })
+  $g.Dot1.Add_MouseLeftButtonUp({ Play-Beep; & $go 1 }); $g.Dot2.Add_MouseLeftButtonUp({ Play-Beep; & $go 2 })
+  $g.TabA.Add_Click({ Play-Beep; & $go 2 }); $g.TabB.Add_Click({ Play-Beep; & $go 3 }); $g.TabC.Add_Click({ Play-Beep; & $go 4 })
   $g.Recheck.Add_Click({ Play-Beep; [void](Step-Check); & $render1 })
-  $g.Sync.Add_Click({ Play-Beep; & $syncNow })
+  # GO installs what is missing; when everything is ready it takes you on to BUILD
+  $g.Go.Add_Click({
+    Play-Beep
+    $keys = @($Tools | Where-Object { -not $script:ToolState[$_.Key] } | ForEach-Object { $_.Key })
+    if ($keys.Count) { & $runQueue $keys } else { $script:Skip1 = $true; & $go 2 }
+  })
+  # SYNC also CATCHES (2026-11-14): after a Google Drive download the script has a break (the browser saves the zip).
+  # SYNC looks in Downloads for zips named like our assets (AVI-/ITE-/WOR- codes, or a store name from the list)
+  # and COPIES each into the right WAOV folder. The Downloads file is left alone; a zip already there is skipped.
+  $script:CatalogNames = @{}
+  $script:Naming = @(@{ prefix = 'AVI'; type = 'avi'; folder = 'WAOV avatars' }, @{ prefix = 'ITE'; type = 'item'; folder = 'WAOV items' }, @{ prefix = 'WOR'; type = 'world'; folder = 'WAOV worlds' })
+  $catchDownloads = {
+    $dl = Join-Path $env:USERPROFILE 'Downloads'; if (-not (Test-Path $dl)) { return 0 }
+    $dirOf = @{ AVI = 'WAOV avatars'; ITE = 'WAOV items'; WOR = 'WAOV worlds'; ITEM = 'WAOV items'; WORLD = 'WAOV worlds' }   # keys are case-insensitive: avi = AVI
+    $names = @{}; foreach ($k in @($script:CatalogNames.Keys)) { $names[$k] = $script:CatalogNames[$k] }
+    $n = 0
+    foreach ($z in Get-ChildItem $dl -Filter '*.zip' -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt (Get-Date).AddDays(-14) }) {
+      $base = ($z.BaseName -replace '\s*\(\d+\)$', '')        # Drive adds " (1)" on a second download
+      $type = $null
+      foreach ($nr in $script:Naming) { if ($base -match ('^' + [regex]::Escape([string]$nr.prefix) + '-')) { $type = [string]$nr.prefix; break } }
+      if (-not $type -and $base -match '^(AVI|ITE|WOR)-\d{5}-\d{8}-\d{4}') { $type = $Matches[1] }
+      elseif ($names.ContainsKey($base.ToLower())) { $type = $names[$base.ToLower()] }
+      if (-not $type) { continue }
+      $folder = $dirOf[$type]; foreach ($nr in $script:Naming) { if ($nr.prefix -eq $type -or $nr.type -eq $type) { $folder = [string]$nr.folder } }
+      if (-not $folder) { continue }
+      $dirOf[$type] = $folder
+      $destDir = Join-Path $AssetsRoot $folder; New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+      $dest = Join-Path $destDir ($base + '.zip')
+      if ((Test-Path $dest) -and ((Get-Item $dest).Length -eq $z.Length)) { continue }
+      try { Copy-Item $z.FullName $dest -Force; $n++; Write-Log 'WAOV-I58' "caught $($z.Name) from Downloads into $($dirOf[$type])" }
+      catch { Write-Log 'WAOV-E74' "could not copy $($z.Name): $($_.Exception.Message)" }
+    }
+    return $n
+  }
+  $g.Sync.Add_Click({
+    Play-Beep
+    $caught = & $catchDownloads
+    & $syncNow; if ($showCatalog) { & $showCatalog }
+    if ($caught) { $g.SyncWhere.Text = "[v] caught $caught new" }
+  })
+  # DOWNLOAD AVATARS + PAIR (2026-11-14). Opens the waov.art store; pairing uses a one-time code, never a password.
+  $PairApi = $(if ($PairApiOverride) { $PairApiOverride } else { 'https://waov.art/.netlify/functions/widget-pair' })
+  $PairFile = Join-Path $AppRoot 'pair.json'
+  # PAIR tile and its message: red "NOT PAIRED" until this PC is paired, green "PAIRED" after
+  $paintPair = {
+    param([bool]$on, [string]$name)
+    $bc = New-Object System.Windows.Media.BrushConverter
+    if ($on) {
+      $g.Pair.Content = 'PAIRED'; $g.Pair.Background = $bc.ConvertFromString('#55FF55')
+      $g.PairCode.Foreground = $bc.ConvertFromString('#55FF55'); $g.PairCode.Text = $(if ($name) { "[v] Paired with $name" } else { '[v] Paired' })
+    } else {
+      $g.Pair.Content = 'NOT PAIRED'; $g.Pair.Background = $bc.ConvertFromString('#FF5555')
+      $g.PairCode.Foreground = $bc.ConvertFromString('#FF5555'); $g.PairCode.Text = 'Not paired'
+    }
+  }
+  $pairName = ''
+  if (Test-Path $PairFile) {
+    try {
+      $pj = Get-Content $PairFile -Raw | ConvertFrom-Json; $pairName = [string]$pj.name
+      try {
+        $pg = Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.ping'; token = $pj.token } | ConvertTo-Json) -TimeoutSec 8
+        if (-not $pg.paired) { Remove-Item $PairFile -Force }
+      } catch { }
+    } catch { }
+  }
+  & $paintPair (Test-Path $PairFile) $pairName
+  # 8-bit attention ripple on PAIR every 2 s until paired: 4 stepped colour frames, 120 ms each
+  $script:RipFrames = @('#FFFF55','#FFFFFF','#FF9999','#FF5555'); $script:RipI = -1
+  $script:RipTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:RipTimer.Interval = [TimeSpan]::FromMilliseconds(120)
+  $script:RipTick = 0
+  $script:RipTimer.Add_Tick({
+    if ($g.Pair.Content -eq 'PAIRED') { $g.Pair.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFromString('#55FF55'); $g.Pair.BorderThickness = 0; $script:RipTimer.Stop(); return }
+    $script:RipTick = ($script:RipTick + 1) % 17
+    if ($script:RipTick -lt 4) {
+      $g.Pair.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFromString($script:RipFrames[$script:RipTick])
+    } elseif ($script:RipTick -eq 4) { $g.Pair.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFromString('#FF5555') }
+  })
+  $script:RipTimer.Start()
+  # SEND TO WIDGET ground work (2026-11-14, contract i-install\unpack.txt): GET downloads, UNPACK lays it out for the map step.
+  $script:QItem = $null; $script:QZip = $null
+  $typeDir = @{ avi = 'WAOV avatars'; item = 'WAOV items'; world = 'WAOV worlds' }
+  $checkQueue = {
+    if (-not (Test-Path $PairFile)) { return }
+    try { $tok = (Get-Content $PairFile -Raw | ConvertFrom-Json).token
+      $qr = Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.queue'; token = $tok } | ConvertTo-Json) -TimeoutSec 10
+    } catch { return }
+    $next = @($qr.items) | Select-Object -First 1
+    if ($next -and (-not $script:QItem -or $script:QItem.sendId -ne $next.sendId)) {
+      $script:QItem = $next; $g.Get.Content = "GET $($next.name)"; $g.Get.Visibility = 'Visible'; $g.Unpack.Visibility = 'Collapsed'
+      $g.PairCode.Text = "$($next.name) is waiting for you. Click GET."; Write-Log 'WAOV-I53' "queue item $($next.name)"
+    }
+  }
+  function Send-Report([string]$state, [string]$note) {
+    try { $tok = (Get-Content $PairFile -Raw | ConvertFrom-Json).token
+      Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.report'; token = $tok; sendId = $script:QItem.sendId; state = $state; note = $note } | ConvertTo-Json) -TimeoutSec 10 | Out-Null } catch { }
+  }
+  $g.Get.Add_Click({
+    Play-Beep; $it = $script:QItem; if (-not $it) { return }
+    $dir = Join-Path (Join-Path $AssetsRoot $typeDir[[string]$it.type]) $it.name
+    if (Test-Path $dir) { $g.PairCode.Text = "$($it.name) is already here (WAOV-E72)"; Write-Log 'WAOV-E72' "folder exists $dir"; return }
+    $tmp = Join-Path $env:TEMP ("waov-" + $it.sendId + ".zip")
+    $g.PairCode.Text = "downloading $($it.name)..."
+    try { Invoke-WebRequest -Uri $it.url -OutFile $tmp -UseBasicParsing -TimeoutSec 900 } catch { $g.PairCode.Text = 'download failed (WAOV-E73)'; Write-Log 'WAOV-E73' $_.Exception.Message; Send-Report 'failed' 'download'; return }
+    Write-Log 'WAOV-I54' "downloaded $($it.name)"
+    $h = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower()
+    if ($h -ne [string]$it.sha256) { Remove-Item $tmp -Force; $g.PairCode.Text = 'file check failed (WAOV-E71)'; Write-Log 'WAOV-E71' "hash $h"; Send-Report 'failed' 'hash'; return }
+    Write-Log 'WAOV-I55' 'hash ok'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Move-Item $tmp (Join-Path $dir ($it.name + '.zip'))
+    $script:QZip = $dir; Send-Report 'downloaded' ''
+    $g.Get.Visibility = 'Collapsed'; $g.Unpack.Visibility = 'Visible'; $g.PairCode.Text = "[v] $($it.name) downloaded. Click UNPACK."
+  })
+  $g.Unpack.Add_Click({
+    Play-Beep; $it = $script:QItem; $dir = $script:QZip; if (-not $it -or -not $dir) { return }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $outer = Join-Path $dir ($it.name + '.zip'); $stage = Join-Path $dir '_outer'; $asset = Join-Path $dir 'asset'
+    try {
+      [System.IO.Compression.ZipFile]::ExtractToDirectory($outer, $stage)
+      $inner = Get-ChildItem $stage -Filter '*-asset.zip' -Recurse | Select-Object -First 1
+      if ($inner) { [System.IO.Compression.ZipFile]::ExtractToDirectory($inner.FullName, $asset) } else { Move-Item $stage $asset; $stage = $null }
+      if ($stage) { Remove-Item $stage -Recurse -Force }
+      $ij = Get-ChildItem $asset -Filter 'item.json' -Recurse | Select-Object -First 1
+      if ($ij) { Copy-Item $ij.FullName (Join-Path $dir 'item.json') }
+      $files = @(Get-ChildItem $asset -Recurse -File | ForEach-Object { $_.FullName.Substring($asset.Length + 1) })
+      @{ name = $it.name; type = $it.type; sha256 = $it.sha256; at = (Get-Date).ToString('s'); kitVersion = $KitVersion; files = $files } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $dir 'unpacked.json') -Encoding UTF8
+    } catch { $g.PairCode.Text = "unpack failed: $($_.Exception.Message)"; Send-Report 'failed' 'unpack'; return }
+    Write-Log 'WAOV-I56' "unpacked $($it.name)"; Send-Report 'unpacked' ''
+    $g.Unpack.Visibility = 'Collapsed'; $g.PairCode.Text = "[v] $($it.name) unpacked into $dir"; $script:QItem = $null
+    & $syncNow
+  })
+  # STORE LIST once paired (2026-11-14): Avatars / Items / Worlds, each row has DOWNLOAD that opens its Google Drive page
+  $showCatalog = {
+    if (-not (Test-Path $PairFile)) { $g.Catalog.Visibility = 'Collapsed'; return }
+    try { $tok = (Get-Content $PairFile -Raw | ConvertFrom-Json).token
+      $cr = Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.catalog'; token = $tok } | ConvertTo-Json) -TimeoutSec 10
+    } catch { return }
+    $g.Catalog.Children.Clear()
+    $script:CatalogNames = @{}
+    if ($cr.naming) { $script:Naming = @($cr.naming) }
+    foreach ($tp in 'avi', 'item', 'world') { foreach ($r in @($cr.catalog.$tp)) { if ($r.name) { $script:CatalogNames[([string]$r.name).ToLower()] = $tp }; if ($r.code) { $script:CatalogNames[([string]$r.code).ToLower()] = $tp } } }
+    foreach ($pair in @(@('avi','AVATARS'), @('item','ITEMS'), @('world','WORLDS'))) {
+      $h = New-Object System.Windows.Controls.TextBlock; $h.Text = " $($pair[1]) "; $h.FontWeight = 'Bold'; $h.Foreground = '#000000'; $h.Background = '#FFFF55'
+      $h.HorizontalAlignment = 'Left'; $h.Margin = '0,6,0,2'; [void]$g.Catalog.Children.Add($h)
+      $rows = @($cr.catalog.($pair[0]))
+      if (-not $rows.Count) { $e = New-Object System.Windows.Controls.TextBlock; $e.Text = '  nothing here yet'; $e.Foreground = '#AAAAAA'; [void]$g.Catalog.Children.Add($e); continue }
+      foreach ($r in $rows) {
+        $line = New-Object System.Windows.Controls.DockPanel; $line.Margin = '0,2,0,2'
+        if ($r.page) {
+          $b = New-Object System.Windows.Controls.Button; $b.Content = 'DOWNLOAD'; $b.Style = $w.FindResource('Px'); $b.Tag = [string]$r.page
+          [System.Windows.Controls.DockPanel]::SetDock($b, 'Right')
+          $b.Add_Click({ param($sender) Play-Beep; Write-Log 'WAOV-I57' "store list download opened $($sender.Tag)"; Start-Process $sender.Tag })
+          [void]$line.Children.Add($b)
+        }
+        $t = New-Object System.Windows.Controls.TextBlock; $t.Text = "  $($r.name)   $($r.code)"; $t.Foreground = '#FFFFFF'; $t.VerticalAlignment = 'Center'; [void]$line.Children.Add($t)
+        [void]$g.Catalog.Children.Add($line)
+      }
+    }
+    $g.Catalog.Visibility = 'Visible'
+    $g.SyncWhere.Text = "[v] store synced · $($cr.count) assets"
+  }
+  & $showCatalog
+  $script:QTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:QTimer.Interval = [TimeSpan]::FromSeconds(10)
+  $script:QTimer.Add_Tick({ if (-not $script:QItem) { & $checkQueue } }); $script:QTimer.Start(); & $checkQueue
+  $g.Download.Add_Click({ Play-Beep; if ($DriveLink -match '^https://drive\.google\.com/') { Write-Log 'WAOV-I50' 'download avatars: opened the base Drive folder'; Start-Process $DriveLink } else { Write-Log 'WAOV-I50' 'download avatars: opened the waov.art store'; Start-Process 'https://waov.art/perk-center#store' } })
+  $g.Pair.Add_Click({
+    Play-Beep
+    try {
+      $r = Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.code'; pcName = $env:COMPUTERNAME } | ConvertTo-Json) -TimeoutSec 15
+    } catch { $g.PairCode.Text = 'could not reach waov.art (WAOV-E70)'; Write-Log 'WAOV-E70' "pair code request failed: $($_.Exception.Message)"; return }
+    $script:PairReq = $r; $script:PairTicks = 0
+    $g.PairCode.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFromString('#FFFF55')
+    $g.PairCode.Text = "Your code: $($r.code)   Type it into PAIR WIDGET on waov.art (bottom right yellow button)."
+    Write-Log 'WAOV-I51' 'pair code shown'
+    # copy first (SetDataObject with copy = true keeps it on the clipboard even if this window closes), flash the badge, then open the browser
+    $copied = Copy-Text ([string]$r.code)
+    $g.CopyBadgeText.Text = $(if ($copied) { 'CODE COPIED' } else { 'COPY FAILED' })
+    $badge = New-Object System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+    foreach ($kf in @(@(0, 0), @(0.08, 1), @(0.20, 0), @(0.28, 1), @(1.0, 1), @(1.2, 0))) {
+      [void]$badge.KeyFrames.Add((New-Object System.Windows.Media.Animation.DiscreteDoubleKeyFrame($kf[1], [TimeSpan]::FromSeconds($kf[0]))))
+    }
+    $g.CopyBadge.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $badge)
+    Write-Log $(if ($copied) { 'WAOV-I66' } else { 'WAOV-E71' }) $(if ($copied) { 'pair code copied to the clipboard' } else { 'pair code could not be copied' })
+    if ($script:OpenTimer) { $script:OpenTimer.Stop() }
+    $script:OpenTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:OpenTimer.Interval = [TimeSpan]::FromMilliseconds(1200)
+    $script:OpenTimer.Add_Tick({
+      $script:OpenTimer.Stop()
+      $pairUrl = 'https://waov.art/perk-center#store'
+      if ($NoBrowser) { Write-Log 'WAOV-I67' "would open $pairUrl"; return }
+      $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+      if ($chrome) { Start-Process $chrome -ArgumentList @('--new-window', $pairUrl) } else { Start-Process $pairUrl }
+      Write-Log 'WAOV-I67' 'pair page opened in front'
+    })
+    $script:OpenTimer.Start()
+    if ($script:PairTimer) { $script:PairTimer.Stop() }
+    $script:PairTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:PairTimer.Interval = [TimeSpan]::FromSeconds(3)
+    $script:PairTimer.Add_Tick({
+      $script:PairTicks++
+      try {
+        $p = Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.poll'; code = $script:PairReq.code; pollKey = $script:PairReq.pollKey } | ConvertTo-Json) -TimeoutSec 10
+        if ($p.status -eq 'paired' -and $p.token) {
+          $script:PairTimer.Stop()
+          @{ token = $p.token; name = $p.name; at = (Get-Date).ToString('s') } | ConvertTo-Json | Set-Content -Path $PairFile -Encoding UTF8
+          & $paintPair $true ([string]$p.name); Play-Beep; & $showCatalog; $g.TwoDown.IsEnabled = $true; & $downReset; & $render1
+          Write-Log 'WAOV-I52' 'widget paired with a waov.art account'
+        } elseif ($p.status -eq 'expired') { $script:PairTimer.Stop(); & $paintPair $false ''; $g.PairCode.Text = 'Not paired. Code expired, click PAIR again' }
+      } catch { }
+    })
+    $script:PairTimer.Start()
+  })
   $g.Mute.Add_Click({
     $script:Muted = -not $script:Muted
     if ($script:Muted) { $g.Mute.Content = 'SOUND ON'; if ($script:Music) { $script:Music.Stop() } } else { $g.Mute.Content = 'MUTE'; Play-Beep }
   })
+
+  # ---------- 2.0 DRIVE RUN: paste a Google Drive link, drive-fetch.py downloads, unzips, files it and makes the feature image ----------
+  $FetchPy = Join-Path $Launcher 'drive-fetch.py'
+  $StatusFile = Join-Path $AppRoot 'fetch-status.json'
+  if ($DriveLink -match '^https://drive\.google\.com/') { $g.LinkHint.Text = 'DOWNLOAD AVATARS opens our Drive folder. Pick your zips, paste the link here, press RUN.' }
+  $script:FetchProc = $null; $script:FetchFinished = $false
+  $setFetchBar = { param([double]$f) $wd = [math]::Max(0, $g.FetchBox.ActualWidth - 4); $g.FetchFill.Width = [math]::Max(0, [math]::Min(1, $f)) * $wd }
+  $fetchFail = { param([string]$msg, [string]$code) $g.FetchText.Text = "$msg ($code)"; $g.FetchText.Foreground = '#FF5555'; Write-Log $code $msg }
+  $g.Run.Add_Click({
+    Play-Beep
+    $link = $g.LinkBox.Text.Trim()
+    if ($link -notmatch '^https://drive\.google\.com/[A-Za-z0-9/_\-?=&%.#]+$') { & $fetchFail 'Paste a Google Drive link that starts with https://drive.google.com/' 'WAOV-E75'; return }
+    $py = Get-PythonExe
+    if (-not $py -or -not (Test-PyLibs $py)) { & $fetchFail 'Python is not ready. Go to 1 CHECKS and press GO' 'WAOV-E76'; return }
+    if (-not (Test-Path $FetchPy)) { & $fetchFail 'drive-fetch.py is missing from this kit' 'WAOV-E77'; return }
+    New-Item -ItemType Directory -Path $AppRoot -Force | Out-Null
+    if (Test-Path $StatusFile) { Remove-Item $StatusFile -Force -ErrorAction SilentlyContinue }
+    $g.Run.IsEnabled = $false; $g.ResultBox.Visibility = 'Collapsed'; $g.Upload.IsEnabled = $false; $g.UpTile.Visibility = 'Collapsed'; $g.Upload.Content = 'UPLOAD 1/2'; $script:UpArmed = $false
+    $g.FetchText.Foreground = '#FFFF55'; $g.FetchText.Text = 'starting ...'; & $setFetchBar 0.02; $script:FetchFinished = $false
+    $script:FetchProc = Start-Process -FilePath $py -ArgumentList @(('"' + $FetchPy + '"'), '--link', ('"' + $link + '"'), '--assets', ('"' + $AssetsRoot + '"'), '--status', ('"' + $StatusFile + '"'), '--kit', $KitVersion) -PassThru -WindowStyle Hidden
+    Write-Log 'WAOV-I60' 'drive run started'
+    if ($script:FetchTimer) { $script:FetchTimer.Stop() }
+    $script:FetchTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:FetchTimer.Interval = [TimeSpan]::FromMilliseconds(700)
+    $script:FetchTimer.Add_Tick({
+      $st = $null; if (Test-Path $StatusFile) { try { $st = Get-Content $StatusFile -Raw | ConvertFrom-Json } catch { } }
+      if ($st) { & $setFetchBar ([double]$st.pct); $g.FetchText.Text = [string]$st.line }
+      $over = ($st -and $st.done) -or $script:FetchProc.HasExited
+      if (-not $over) { return }
+      $script:FetchTimer.Stop(); $script:FetchFinished = $true; $g.Run.IsEnabled = $true
+      if ($st -and $st.done -and $st.ok -and @($st.items).Count) {
+        & $setFetchBar 1
+        $it = @($st.items)[0]
+        try { $bi = New-Object System.Windows.Media.Imaging.BitmapImage; $bi.BeginInit(); $bi.UriSource = New-Object Uri ([string]$it.feature); $bi.CacheOption = 'OnLoad'; $bi.EndInit(); $g.FeatureImg.Source = $bi } catch { }
+        $n = @($st.items).Count
+        if ($n -eq 1) { $g.ResultText.Text = "[v] Downloaded: $($it.name)`n$($it.kind), filed in $($it.folder)" } else { $g.ResultText.Text = "[v] $n assets downloaded, filed and unpacked.`nShowing $($it.name)." }
+        $g.ResultBox.Visibility = 'Visible'; $g.Upload.IsEnabled = $true
+        $script:Ready4 = $true; Write-Log 'WAOV-I61' "drive run finished, $n asset(s)"
+        & $syncNow; & $paintDots
+      } else {
+        $msg = if ($st -and $st.line) { [string]$st.line } else { 'The download did not finish. Check the link is shared with anyone who has it, then press RUN again.' }
+        & $fetchFail $msg 'WAOV-E78'
+      }
+    })
+    $script:FetchTimer.Start()
+  })
+  # 2-CLICK DOWNLOAD: click 1 arms (sends nothing), click 2 is the go and runs the same RUN as before. Needs a paired PC.
+  $g.Links.Text = "Store+pair: waov.art/perk-center`nZips: waov.art/stuff"
+  $g.TwoDown.IsEnabled = (Test-Path $PairFile)
+  if (-not $g.TwoDown.IsEnabled) { $g.TwoDown.Content = '2-CLICK DOWNLOAD - PAIR FIRST' }
+  $script:DownArmed = $false; $script:UpArmed = $false
+  $downReset = { $script:DownArmed = $false; if ($g.TwoDown.IsEnabled) { $g.TwoDown.Content = '2-CLICK DOWNLOAD 1/2' } }
+  $g.TwoDown.Add_Click({
+    Play-Beep
+    if (-not $script:DownArmed) {
+      $script:DownArmed = $true; $g.TwoDown.Content = 'CONFIRM DOWNLOAD 2/2'
+      if ($script:DownTimer) { $script:DownTimer.Stop() }
+      $script:DownTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:DownTimer.Interval = [TimeSpan]::FromSeconds(8)
+      $script:DownTimer.Add_Tick({ $script:DownTimer.Stop(); & $downReset }); $script:DownTimer.Start()
+      return
+    }
+    if ($script:DownTimer) { $script:DownTimer.Stop() }
+    & $downReset
+    if (-not $g.LinkBox.Text.Trim() -and $DriveLink -match '^https://drive\.google\.com/') { $g.LinkBox.Text = $DriveLink }
+    Write-Log 'WAOV-I63' '2-click download: second click, running RUN'
+    $g.Run.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+  })
+  $g.Upload.Add_Click({
+    Play-Beep
+    if (-not $script:UpArmed) {
+      $script:UpArmed = $true
+      $sdk = Test-SdkProject
+      $lines = @(
+        $(if ($script:ToolState['Unity']) { '[v] Unity' } else { '[X] Unity' }),
+        $(if ($script:ToolState['CreatorCompanion']) { '[v] VCC' } else { '[X] VCC' }),
+        $(if ($sdk) { '[v] SDK project' } else { '[X] SDK project' }))
+      $g.UpCheck.Text = ($lines -join "`n")
+      $g.Upload.Content = 'UPLOAD 2/2'
+      Write-Log 'WAOV-I62' 'upload click 1: readiness shown, buyer signs in to VRChat themselves'
+      return
+    }
+    $script:UpArmed = $false; $g.Upload.Content = 'UPLOAD 1/2'
+    Write-Log 'WAOV-I64' 'upload click 2: opening Unity Hub, buyer signs in and publishes themselves'
+    $h = Get-HubExe; if ($h) { Start-Process $h } else { Start-Process 'https://unity.com/download' }
+  })
+  $g.FindDrive.Add_Click({ Play-Beep; Start-Process $(if ($DriveLink -match '^https://drive\.google\.com/') { $DriveLink } else { 'https://drive.google.com/drive/search?q=AVI-' }); Write-Log 'WAOV-I65' 'search drive opened in the browser' })
+  $g.UpGo.Add_Click({ Play-Beep; & $go 4 })
+  $g.OpenHub.Add_Click({ Play-Beep; $h = Get-HubExe; if ($h) { Start-Process $h } else { Start-Process 'https://unity.com/download' } })
+  $g.OpenVrc.Add_Click({ Play-Beep; Start-Process 'https://vrchat.com/home/avatars' })
 
   $blink = New-Object System.Windows.Threading.DispatcherTimer; $blink.Interval = [TimeSpan]::FromMilliseconds(500)
   $blink.Add_Tick({ if ($g.Cursor.Opacity -gt 0) { $g.Cursor.Opacity = 0 } else { $g.Cursor.Opacity = 1 } }); $blink.Start()
 
   if (-not $script:ToolState.Count) { [void](Step-Check) }
   & $render1
+  & $typeIn $g.Slide1
   $w.Add_ContentRendered({ Fade-In $g.Root })
+  if ($AutoGo) { $w.Add_ContentRendered({ $g.Go.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }) }
   if ($SnapDir) {
-    $snap = New-Object System.Windows.Threading.DispatcherTimer; $snap.Interval = [TimeSpan]::FromSeconds(2.6)
+    $script:snap = New-Object System.Windows.Threading.DispatcherTimer; $script:snap.Interval = [TimeSpan]::FromSeconds(2.6)
     $script:snapStep = 0
-    $snap.Add_Tick({
-      $script:snapStep++
-      if ($script:snapStep -eq 1) { Save-Snap $w 'menu-slider1.png'; & $go 2; & $syncNow }
-      elseif ($script:snapStep -eq 2) { Save-Snap $w 'menu-slider2.png'; $snap.Stop(); $w.Close() }
+    $script:Acts = @(
+      { Save-Snap $w $(if ($AutoGo) { 'menu-1-installing.png' } else { 'menu-1-checks.png' }) },
+      { Save-Snap $w 'menu-1-done.png'; & $go 2; & $syncNow
+        if ($TestLink) { $g.LinkBox.Text = $TestLink; $g.Run.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } },
+      { Save-Snap $w 'menu-2-downloads.png'; if ($g.Upload.IsEnabled) { $g.Upload.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } },
+      { Save-Snap $w 'menu-2-uptile.png'; if ($script:HasMap) { & $go 3; if ($script:AviChoices.Count) { $g.AviList.SelectedIndex = 0 }; if ($script:ItemChoices.Count) { $g.ItemList.SelectedIndex = 0 } } else { & $go 4 } },
+      { if ($script:HasMap) { Save-Snap $w 'menu-3-map.png' }; & $go 4 },
+      { Save-Snap $w 'menu-4-vrchat.png'; $script:snap.Stop(); $w.Close() }
+    )
+    $script:snap.Add_Tick({
+      if ($script:snapStep -ge 1 -and $script:QTimer2 -and $script:QTimer2.IsEnabled) { return }                     # wait for the install queue
+      if ($script:snapStep -ge 2 -and $script:FetchProc -and -not $script:FetchFinished) { return }                   # wait for the Drive run
+      & $script:Acts[$script:snapStep]; $script:snapStep++
     })
-    $snap.Start()
+    $script:snap.Start()
   }
   [void]$w.ShowDialog()
 }
@@ -535,7 +1264,7 @@ $Steps = @(
   @{ Name = 'making your WAOV assets folders'; Do = { Step-Folders } },
   @{ Name = 'copying your asset zip'; Do = { Step-ZipCopy } },
   @{ Name = 'installing the launcher'; Do = { Step-Kit } },
-  @{ Name = 'checking Creator Companion, Unity and Blender'; Do = { Step-Check } }
+  @{ Name = 'checking tools, VRChat SDK and pairing'; Do = { Step-Check -Verify } }
 )
 $script:stepIx = 0; $script:progress = 0.0; $script:frame = 0; $script:failed = $false
 $blockCount = 30
