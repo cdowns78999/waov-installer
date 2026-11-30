@@ -1,0 +1,27 @@
+# clean-pc-test: the real GO install on a fresh Windows runner, no -DryRun (2026-11-29).
+# Proves slider 1 turns each row green one by one. Snaps and the log are kept as the run artifact.
+# Note: runner images already carry some tools (Python), so those rows prove the check, not the install.
+name: clean-pc-test
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'launcher/**'
+      - 'ci-clean-pc.ps1'
+permissions:
+  contents: read
+jobs:
+  clean-pc:
+    runs-on: windows-2025
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Real GO install and check rows
+        shell: powershell
+        run: ./ci-clean-pc.ps1
+      - name: Keep snaps and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clean-pc-proof
+          path: ci-out/

@@ -114,7 +114,8 @@ if (Test-Path $mf) {
 # 2.0: the base Google Drive link lives in launcher\drive.json (DriveLink). Empty = the DOWNLOAD AVATARS button opens the store page.
 $DriveLink = ''
 $df = Join-Path $Launcher 'drive.json'
-if (Test-Path $df) { try { $DriveLink = [string]((Get-Content $df -Raw | ConvertFrom-Json).DriveLink) } catch { } }
+$AvatarsLink = ''   # 2026-11-30: public WAOV Avatars folder, one sub folder per avatar (SEE AVATARS)
+if (Test-Path $df) { try { $dj = Get-Content $df -Raw | ConvertFrom-Json; $DriveLink = [string]$dj.DriveLink; $AvatarsLink = [string]$dj.AvatarsLink } catch { } }
 $script:DrySet = @{}
 $UnityVersion = '2022.3.22f1'
 $UnityChangeset = '887be4894c44'   # Unity 2022.3.22f1 changeset, used by the Hub headless install
@@ -485,6 +486,12 @@ function Show-Menu {
             <Grid>
               <DockPanel x:Name="Slide2" Visibility="Collapsed">
                 <Button DockPanel.Dock="Top" x:Name="TwoDown" Content="2-CLICK DOWNLOAD 1/2" Style="{DynamicResource Px}" FontSize="18" Padding="0,10" Margin="0,0,0,6" IsEnabled="False"/>
+                <!-- 2026-11-30 (Chad): SEE AVATARS - one tile per WAOV Avatars Drive sub folder, click opens that folder -->
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                  <Button DockPanel.Dock="Left" x:Name="SeeAvi" Content="SEE AVATARS" Style="{DynamicResource Px}" FontSize="14" Padding="8,4" Margin="0,0,6,0"/>
+                  <TextBlock x:Name="AviNote" Text="Your WAOV avatars, one tile each" FontSize="14" Foreground="#AAAAAA" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                </DockPanel>
+                <WrapPanel DockPanel.Dock="Top" x:Name="AviTiles" Margin="0,0,0,6"/>
                 <TextBlock DockPanel.Dock="Top" x:Name="Links" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,0,0,6"/>
                 <TextBlock DockPanel.Dock="Top" x:Name="PairCode" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" TextWrapping="Wrap" Margin="0,0,0,6"/>
                 <DockPanel DockPanel.Dock="Top">
@@ -540,7 +547,7 @@ function Show-Menu {
   $w.Title = "We Are One Voice v$KitVersion" + $(if ($fromApp) { '' } else { ' (repo copy)' })
   $w.Resources.MergedDictionaries.Add((New-Xaml $Styles))
   try { $w.Icon = Img 'waov.ico' } catch { }
-  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','CopyBadge','CopyBadgeText','FindDrive','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
+  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','CopyBadge','CopyBadgeText','FindDrive','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','SeeAvi','AviNote','AviTiles','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
   if (-not $script:HasMap) { $g.Dot3.Visibility = 'Collapsed' }
   $g.Stamp.Text = "v$KitVersion"
   if ($script:UpdateNote -and $script:UpdateNote -ne 'offline') { $g.Stamp.Foreground = '#FFFF55'; $g.StampNote.Text = 'UPDATE AVAILABLE: ' + $script:UpdateNote }
@@ -1169,6 +1176,44 @@ function Show-Menu {
     Write-Log 'WAOV-I63' '2-click download: second click, running RUN'
     $g.Run.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
   })
+  # ---------- 2026-11-30 SEE AVATARS: list-avatars.py reads the public Drive folder, tiles fill one by one ----------
+  $ListPy = Join-Path $Launcher 'list-avatars.py'
+  $AviJson = Join-Path $AppRoot 'avatars-drive.json'
+  $addAviTile = { param($a)
+    $b = New-Object System.Windows.Controls.Button
+    $b.Content = [string]$a.title; $b.Tag = [string]$a.url; $b.Style = $w.FindResource('Px'); $b.FontSize = 14; $b.Margin = '0,0,6,6'; $b.MinWidth = 120; $b.ToolTip = 'Open this avatar on Google Drive'
+    $b.Add_Click({ param($sender) Play-Beep; Write-Log 'WAOV-I92' "avatar tile opened $($sender.Content)"; if ([string]$sender.Tag -match '^https://drive\.google\.com/drive/folders/[A-Za-z0-9_-]+$') { Start-Process ([string]$sender.Tag) } })
+    $b.Opacity = 0; [void]$g.AviTiles.Children.Add($b); Fade-In $b
+  }
+  $aviFail = { param([string]$msg, [string]$code) $g.AviNote.Text = "$msg ($code)"; $g.AviNote.Foreground = '#FF5555'; Write-Log $code $msg; $g.SeeAvi.IsEnabled = $true }
+  $g.SeeAvi.Add_Click({
+    Play-Beep
+    if ($AvatarsLink -notmatch '^https://drive\.google\.com/drive/folders/[A-Za-z0-9_-]+$') { & $aviFail 'The avatars folder link is not set in this kit yet' 'WAOV-E94'; return }
+    $py = Get-PythonExe
+    if (-not $py -or -not (Test-PyLibs $py)) { & $aviFail 'Python is not ready. Run the setup check first' 'WAOV-E90'; return }
+    if (-not (Test-Path $ListPy)) { & $aviFail 'list-avatars.py is missing from this kit' 'WAOV-E95'; return }
+    New-Item -ItemType Directory -Path $AppRoot -Force | Out-Null
+    if (Test-Path $AviJson) { Remove-Item $AviJson -Force -ErrorAction SilentlyContinue }
+    $g.SeeAvi.IsEnabled = $false; $g.AviTiles.Children.Clear(); $g.AviNote.Foreground = '#FFFF55'; $g.AviNote.Text = 'reading the WAOV Avatars folder ...'
+    $script:AviProc = Start-Process -FilePath $py -ArgumentList @(('"' + $ListPy + '"'), ('"' + $AvatarsLink + '"'), '--out', ('"' + $AviJson + '"')) -PassThru -WindowStyle Hidden
+    if ($script:AviTimer) { $script:AviTimer.Stop() }
+    $script:AviTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:AviTimer.Interval = [TimeSpan]::FromMilliseconds(400)
+    $script:AviQueue = $null
+    $script:AviTimer.Add_Tick({
+      if ($null -eq $script:AviQueue) {
+        if (-not $script:AviProc.HasExited) { return }
+        $r = $null; if (Test-Path $AviJson) { try { $r = Get-Content $AviJson -Raw | ConvertFrom-Json } catch { } }
+        if (-not $r -or -not $r.ok) { $script:AviTimer.Stop(); & $aviFail 'Could not read the avatars folder. Check it is shared with anyone who has the link' 'WAOV-E92'; return }
+        $script:AviQueue = [System.Collections.ArrayList]@($r.avatars)
+        $g.AviNote.Foreground = '#FFFFFF'; $g.AviNote.Text = "$($script:AviQueue.Count) avatar(s). Click one to open it."
+        Write-Log 'WAOV-I90' "avatars listed: $($script:AviQueue.Count)"
+        return
+      }
+      if ($script:AviQueue.Count -eq 0) { $script:AviTimer.Stop(); $g.SeeAvi.IsEnabled = $true; return }
+      & $addAviTile $script:AviQueue[0]; $script:AviQueue.RemoveAt(0)
+    })
+    $script:AviTimer.Start()
+  })
   $g.Upload.Add_Click({
     Play-Beep
     if (-not $script:UpArmed) {
@@ -1207,6 +1252,7 @@ function Show-Menu {
       { Save-Snap $w $(if ($AutoGo) { 'menu-1-installing.png' } else { 'menu-1-checks.png' }) },
       { Save-Snap $w 'menu-1-done.png'; & $go 2; & $syncNow
         if ($TestLink) { $g.LinkBox.Text = $TestLink; $g.Run.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } },
+      { $g.SeeAvi.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) },
       { Save-Snap $w 'menu-2-downloads.png'; if ($g.Upload.IsEnabled) { $g.Upload.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } },
       { Save-Snap $w 'menu-2-uptile.png'; if ($script:HasMap) { & $go 3; if ($script:AviChoices.Count) { $g.AviList.SelectedIndex = 0 }; if ($script:ItemChoices.Count) { $g.ItemList.SelectedIndex = 0 } } else { & $go 4 } },
       { if ($script:HasMap) { Save-Snap $w 'menu-3-map.png' }; & $go 4 },
@@ -1215,6 +1261,7 @@ function Show-Menu {
     $script:snap.Add_Tick({
       if ($script:snapStep -ge 1 -and $script:QTimer2 -and $script:QTimer2.IsEnabled) { return }                     # wait for the install queue
       if ($script:snapStep -ge 2 -and $script:FetchProc -and -not $script:FetchFinished) { return }                   # wait for the Drive run
+      if ($script:AviTimer -and $script:AviTimer.IsEnabled) { return }                                                 # wait for the avatar tiles
       & $script:Acts[$script:snapStep]; $script:snapStep++
     })
     $script:snap.Start()

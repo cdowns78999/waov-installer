@@ -6,3 +6,4 @@ art-src/contact-sheet.png
 backups/
 *.last-save
 __pycache__/
+ci-out/
