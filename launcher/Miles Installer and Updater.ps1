@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '2.4'
+$KitVersion = '2.5'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -324,6 +324,11 @@ function Invoke-UpdateCheck {
   try { $j = (Get-Remote $LatestUrl $null) | ConvertFrom-Json }
   catch { Write-Log 'WAOV-W30' "update check offline, running kit $KitVersion"; $script:UpdateNote = 'offline'; return }
   if ([version]$j.version -le [version]$KitVersion) { Write-Log 'WAOV-I30' "update check: kit $KitVersion is the latest"; return }
+  Add-Type -AssemblyName PresentationFramework
+  $ask = [System.Windows.MessageBox]::Show(
+    "A new version of We Are One Voice is out!`n`nYou have v$KitVersion. New: v$($j.version)`n`nPlease download the new version now?",
+    'We Are One Voice · new version', 'YesNo', 'Information')
+  if ($ask -ne 'Yes') { Write-Log 'WAOV-I32' "user skipped update $($j.version)"; $script:UpdateNote = "v$($j.version) available"; return }
   Write-Log 'WAOV-I31' "newer kit $($j.version) found, downloading"
   try {
     $tmp = Join-Path $env:TEMP ('waov-kit-' + $j.version)
