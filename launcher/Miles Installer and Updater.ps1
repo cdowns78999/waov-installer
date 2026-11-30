@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '2.6'
+$KitVersion = '2.7'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -469,7 +469,7 @@ function Show-Menu {
             <Grid Grid.Row="1">
               <UniformGrid x:Name="TilesA" Rows="2" Columns="2" Visibility="Collapsed">
                 <Grid Margin="3"><Button x:Name="Pair" Content="NOT PAIRED" Style="{DynamicResource Px}" FontSize="18" Margin="0" Background="#FF5555"/><TextBlock Text="Link this PC" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
-                <Grid Margin="3"><Button x:Name="Download" Content="STORE" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Open avatar store" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="Download" Content="REWARDS" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Open rewards" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
                 <Grid Margin="3"><Button x:Name="Sync" Content="SYNC" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Find new downloads" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
                 <Grid Margin="3"><Button x:Name="Run" Content="RUN" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Download Drive link" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
               </UniformGrid>
@@ -1064,7 +1064,7 @@ function Show-Menu {
   & $showCatalog
   $script:QTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:QTimer.Interval = [TimeSpan]::FromSeconds(10)
   $script:QTimer.Add_Tick({ if (-not $script:QItem) { & $checkQueue } }); $script:QTimer.Start(); & $checkQueue
-  $g.Download.Add_Click({ Play-Beep; if ($DriveLink -match '^https://drive\.google\.com/') { Write-Log 'WAOV-I50' 'download avatars: opened the base Drive folder'; Start-Process $DriveLink } else { Write-Log 'WAOV-I50' 'download avatars: opened the waov.art store'; Start-Process 'https://waov.art/perk-center#store' } })
+  $g.Download.Add_Click({ Play-Beep; if ($DriveLink -match '^https://drive\.google\.com/') { Write-Log 'WAOV-I50' 'download avatars: opened the base Drive folder'; Start-Process $DriveLink } else { Write-Log 'WAOV-I50' 'download avatars: opened waov.art rewards'; Start-Process 'https://waov.art/perk-center#rewards' } })
   $g.Pair.Add_Click({
     Play-Beep
     try {
@@ -1087,7 +1087,7 @@ function Show-Menu {
     $script:OpenTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:OpenTimer.Interval = [TimeSpan]::FromMilliseconds(1200)
     $script:OpenTimer.Add_Tick({
       $script:OpenTimer.Stop()
-      $pairUrl = 'https://waov.art/perk-center#store'
+      $pairUrl = 'https://waov.art/perk-center#rewards'
       if ($NoBrowser) { Write-Log 'WAOV-I67' "would open $pairUrl"; return }
       $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe", "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
       if ($chrome) { Start-Process $chrome -ArgumentList @('--new-window', $pairUrl) } else { Start-Process $pairUrl }
