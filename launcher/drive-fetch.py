@@ -210,6 +210,39 @@ def file_asset(zpath, assets_root, kit, step_pct, step_w):
             'featureFrom': source, 'already': again}, None
 
 
+def free_name(folder, name):
+    """name.zip, or name (2).zip, (3) ... so nothing in Downloads is ever overwritten"""
+    stem, ext = os.path.splitext(name)
+    p = os.path.join(folder, name)
+    n = 2
+    while os.path.exists(p):
+        p = os.path.join(folder, '%s (%d)%s' % (stem, n, ext))
+        n += 1
+    return p
+
+
+def bundle(zips, out_dir, label):
+    """2.8 DOWNLOAD ALL / per row DOWNLOAD: no unpack, no image. One zip lands as itself,
+    several are packed into one 'WAOV Avatars YYYY-MM-DD.zip'. LOCAL SYNC files them later."""
+    os.makedirs(out_dir, exist_ok=True)
+    total = sum(os.path.getsize(z) for z in zips)
+    if shutil.disk_usage(out_dir).free < total * 1.1:
+        fail('WAOV-E87', 'Not enough free disk space for %d MB' % (total // (1 << 20) + 1))
+    if len(zips) == 1:
+        dest = free_name(out_dir, os.path.basename(zips[0]))
+        shutil.copy2(zips[0], dest)
+    else:
+        dest = free_name(out_dir, '%s %s.zip' % (label, datetime.now().strftime('%Y-%m-%d')))
+        with zipfile.ZipFile(dest, 'w', zipfile.ZIP_STORED) as zf:
+            for i, z in enumerate(zips):
+                write_status(stage='pack', pct=0.4 + 0.55 * i / len(zips),
+                             line='%d of %d · %s' % (i + 1, len(zips), os.path.basename(z)))
+                zf.write(z, os.path.basename(z))
+    names = [os.path.basename(z) for z in zips]
+    write_status(stage='done', pct=1.0, done=True, ok=True, bundle=dest, names=names,
+                 line='[v] %d zip%s · %s' % (len(zips), '' if len(zips) == 1 else 's', os.path.basename(dest)))
+
+
 def main():
     global STATUS_PATH
     ap = argparse.ArgumentParser()
@@ -217,6 +250,9 @@ def main():
     ap.add_argument('--assets', required=True)
     ap.add_argument('--status', required=True)
     ap.add_argument('--kit', default='2.0')
+    ap.add_argument('--bundle', action='store_true', help='2.8: download only, zip(s) into --out')
+    ap.add_argument('--out', default='')
+    ap.add_argument('--label', default='WAOV Avatars')
     a = ap.parse_args()
     STATUS_PATH = a.status
     write_status(stage='start', pct=0.02, line='checking the link ...')
@@ -225,6 +261,9 @@ def main():
     tmp = tempfile.mkdtemp(prefix='waov-fetch-')
     try:
         zips = download(a.link, tmp)
+        if a.bundle:
+            bundle(zips, a.out or os.path.join(os.path.expanduser('~'), 'Downloads'), a.label)
+            return
         items, notes = [], []
         n = len(zips)
         for i, z in enumerate(zips):

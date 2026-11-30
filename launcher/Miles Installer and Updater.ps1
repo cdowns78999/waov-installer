@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '2.7'
+$KitVersion = '2.8'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -462,22 +462,23 @@ function Show-Menu {
               <TextBlock Text="DIALS" FontSize="14" Foreground="#AAAAAA" Margin="3,0,0,2"/>
               <UniformGrid Rows="1" Columns="3">
                 <Button x:Name="TabA" Content="A  GET" Style="{DynamicResource Px}" FontSize="18" Margin="3" Padding="0,6"/>
-                <Button x:Name="TabB" Content="B  MAP" Style="{DynamicResource Px}" FontSize="18" Margin="3" Padding="0,6"/>
-                <Button x:Name="TabC" Content="C  SEND" Style="{DynamicResource Px}" FontSize="18" Margin="3" Padding="0,6"/>
+                <Button x:Name="TabC" Content="B  SEND" Style="{DynamicResource Px}" FontSize="18" Margin="3" Padding="0,6"/>
+                <Button x:Name="TabB" Content="C  MAP" Style="{DynamicResource Px}" FontSize="15" FontWeight="Normal" Foreground="#3A3A3A" Margin="3" Padding="0,6"/>
               </UniformGrid>
             </StackPanel>
             <Grid Grid.Row="1">
               <UniformGrid x:Name="TilesA" Rows="2" Columns="2" Visibility="Collapsed">
                 <Grid Margin="3"><Button x:Name="Pair" Content="NOT PAIRED" Style="{DynamicResource Px}" FontSize="18" Margin="0" Background="#FF5555"/><TextBlock Text="Link this PC" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
                 <Grid Margin="3"><Button x:Name="Download" Content="REWARDS" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Open rewards" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
-                <Grid Margin="3"><Button x:Name="Sync" Content="SYNC" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Find new downloads" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
-                <Grid Margin="3"><Button x:Name="Run" Content="RUN" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Download Drive link" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="Run" Content="DOWNLOAD ALL" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Every avatar, one zip" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="LocalSync" Content="LOCAL SYNC" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="File my downloads" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
               </UniformGrid>
+              <!-- 2.8 MAP page squares: MY AVI, MY UPLOADS, WAOV (avis items worlds), MAP -->
               <UniformGrid x:Name="TilesB" Rows="2" Columns="2" Visibility="Collapsed">
                 <Grid Margin="3"><Button x:Name="MapOwn" Content="MY AVI" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Pick your avatar" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
-                <Grid Margin="3"><Button x:Name="UCheck" Content="CHECK" Style="{DynamicResource Px}" FontSize="18" Margin="0" IsEnabled="False"/><TextBlock Text="Test the mapping" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
-                <Grid Margin="3"><Button x:Name="Approve" Content="APPROVE" Style="{DynamicResource Px}" FontSize="18" Margin="0" IsEnabled="False"/><TextBlock Text="Open in Unity" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
-                <Border BorderBrush="#55FFFF" BorderThickness="2" Margin="3" Padding="10"><TextBlock x:Name="TileBInfo" FontSize="14" Foreground="#FFFFFF" TextWrapping="Wrap" VerticalAlignment="Center"/></Border>
+                <Grid Margin="3"><Button x:Name="MyUp" Content="MY UPLOADS" Style="{DynamicResource Px}" FontSize="15" FontWeight="Normal" Foreground="#3A3A3A" Background="#8A8A8A" Opacity="0.8" Margin="0"/><TextBlock Text="Your own avatars" FontSize="13" FontWeight="Normal" Foreground="#3A3A3A" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="WaovBtn" Content="WAOV" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Avis · items · worlds" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="3"><Button x:Name="MapGo" Content="MAP" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Pick 1 avi + 1 item" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
               </UniformGrid>
               <UniformGrid x:Name="TilesC" Rows="2" Columns="2" Visibility="Collapsed">
                 <Grid Margin="3"><Button x:Name="Upload" Content="UPLOAD 1/2" Style="{DynamicResource Px}" FontSize="18" Margin="0" IsEnabled="False"/><TextBlock Text="Check, then open" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/></Grid>
@@ -487,52 +488,75 @@ function Show-Menu {
               </UniformGrid>
             </Grid>
           </Grid>
-          <Border Grid.Column="2" BorderBrush="#55FFFF" BorderThickness="2" Padding="10">
+          <!-- 2.8 calmer right panel: navy fill, thin dim edge, smooth text, 3 sizes (16 heading, 15 body, 13 hint) -->
+          <Border Grid.Column="2" Background="#0B1430" BorderBrush="#2A6F80" BorderThickness="1" Padding="14"
+                  TextOptions.TextRenderingMode="ClearType" TextOptions.TextFormattingMode="Ideal" TextElement.FontWeight="Normal">
             <Grid>
               <DockPanel x:Name="Slide2" Visibility="Collapsed">
-                <Button DockPanel.Dock="Top" x:Name="TwoDown" Content="2-CLICK DOWNLOAD 1/2" Style="{DynamicResource Px}" FontSize="18" Padding="0,10" Margin="0,0,0,6" IsEnabled="False"/>
-                <!-- 2026-11-30 (Chad): SEE AVATARS - one tile per WAOV Avatars Drive sub folder, click opens that folder -->
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                  <Button DockPanel.Dock="Left" x:Name="SeeAvi" Content="SEE AVATARS" Style="{DynamicResource Px}" FontSize="14" Padding="8,4" Margin="0,0,6,0"/>
-                  <TextBlock x:Name="AviNote" Text="Your WAOV avatars, one tile each" FontSize="14" Foreground="#AAAAAA" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                <Button DockPanel.Dock="Top" x:Name="TwoDown" Content="DOWNLOAD 1/2" Style="{DynamicResource Px}" FontSize="16" Padding="0,8" Margin="0,0,0,8" IsEnabled="False"/>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                  <Button DockPanel.Dock="Left" x:Name="Sync" Content="SYNC" Style="{DynamicResource Px}" FontSize="14" Padding="10,4" Margin="0,0,8,0"/>
+                  <TextBlock x:Name="AviNote" Text="WAOV avatars on Drive" FontSize="13" Foreground="#8C95A8" VerticalAlignment="Center" TextWrapping="Wrap"/>
                 </DockPanel>
-                <WrapPanel DockPanel.Dock="Top" x:Name="AviTiles" Margin="0,0,0,6"/>
-                <TextBlock DockPanel.Dock="Top" x:Name="Links" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                <TextBlock DockPanel.Dock="Top" x:Name="PairCode" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <Button DockPanel.Dock="Top" x:Name="SeeAvi" Visibility="Collapsed"/>
+                <WrapPanel DockPanel.Dock="Top" x:Name="AviTiles" Visibility="Collapsed"/>
+                <TextBlock DockPanel.Dock="Top" x:Name="Links" Visibility="Collapsed"/>
+                <TextBlock DockPanel.Dock="Top" x:Name="PairCode" FontSize="15" FontWeight="Bold" Foreground="#FFFF55" TextWrapping="Wrap" Margin="0,0,0,8"/>
                 <DockPanel DockPanel.Dock="Top">
-                  <Button DockPanel.Dock="Right" x:Name="FindDrive" Content="FIND" Style="{DynamicResource Px}" FontSize="14" Width="56" Padding="0" Margin="6,0,0,0"/>
-                  <TextBox x:Name="LinkBox" FontSize="18" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" BorderThickness="2" CaretBrush="#FFFFFF" Padding="4" VerticalContentAlignment="Center"/>
+                  <Button DockPanel.Dock="Right" x:Name="FindDrive" Content="FIND" Style="{DynamicResource Px}" FontSize="13" Width="52" Padding="0" Margin="6,0,0,0"/>
+                  <Grid>
+                    <TextBox x:Name="LinkBox" FontSize="15" Background="#0B1430" Foreground="#E6E9F0" BorderBrush="#2A6F80" BorderThickness="1" CaretBrush="#E6E9F0" Padding="4" VerticalContentAlignment="Center"/>
+                    <TextBlock x:Name="LinkPh" Text="Drive link" FontSize="15" Foreground="#5A6378" Margin="8,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                  </Grid>
                 </DockPanel>
                 <TextBlock DockPanel.Dock="Top" x:Name="LinkHint" Visibility="Collapsed"/>
-                <Grid DockPanel.Dock="Top" x:Name="FetchBox" Height="16" Margin="0,6,0,0"><Border BorderBrush="#FFFFFF" BorderThickness="2"/><Border x:Name="FetchFill" Background="#55FFFF" HorizontalAlignment="Left" Width="0" Margin="2"/></Grid>
-                <TextBlock DockPanel.Dock="Top" x:Name="FetchText" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,2,0,0">
-                  <Button x:Name="Get" Content="GET" Style="{DynamicResource Px}" Visibility="Collapsed"/>
-                  <Button x:Name="Unpack" Content="UNPACK" Style="{DynamicResource Px}" Visibility="Collapsed" Margin="0"/>
-                  <TextBlock x:Name="Flash" Text="[v] SYNCED" FontSize="18" FontWeight="Bold" Foreground="#55FF55" Opacity="0"/>
+                <Grid DockPanel.Dock="Top" x:Name="FetchBox" Height="10" Margin="0,8,0,0"><Border BorderBrush="#2A6F80" BorderThickness="1"/><Border x:Name="FetchFill" Background="#55FFFF" HorizontalAlignment="Left" Width="0" Margin="2"/></Grid>
+                <TextBlock DockPanel.Dock="Top" x:Name="FetchText" FontSize="15" Foreground="#FFFF55" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,4,0,0">
+                  <Button x:Name="Get" Content="GET" Style="{DynamicResource Px}" FontSize="14" Visibility="Collapsed"/>
+                  <Button x:Name="Unpack" Content="UNPACK" Style="{DynamicResource Px}" FontSize="14" Visibility="Collapsed" Margin="0"/>
+                  <Button x:Name="OpenDl" Content="OPEN FOLDER" Style="{DynamicResource Px}" FontSize="13" Padding="8,3" Visibility="Collapsed" Margin="0"/>
+                  <TextBlock x:Name="Flash" Text="[v] SYNCED" FontSize="15" Foreground="#55FF55" Opacity="0"/>
                 </StackPanel>
                 <Border DockPanel.Dock="Top" x:Name="UpTile" Visibility="Collapsed" Height="0"><Button x:Name="UpGo" Content="CONTINUE" Style="{DynamicResource Px}"/></Border>
-                <Grid DockPanel.Dock="Top" x:Name="ResultBox" Visibility="Collapsed" Margin="0,6,0,0">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="132"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <Border BorderBrush="#55FFFF" BorderThickness="2" Width="124" Height="70" HorizontalAlignment="Left"><Image x:Name="FeatureImg" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/></Border>
-                  <TextBlock Grid.Column="1" x:Name="ResultText" FontSize="18" FontWeight="Bold" Foreground="#55FF55" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Grid DockPanel.Dock="Top" x:Name="ResultBox" Visibility="Collapsed" Margin="0,8,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="104"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Border BorderBrush="#2A6F80" BorderThickness="1" Width="96" Height="54" HorizontalAlignment="Left"><Image x:Name="FeatureImg" Stretch="Uniform"/></Border>
+                  <TextBlock Grid.Column="1" x:Name="ResultText" FontSize="15" Foreground="#55FF55" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 </Grid>
-                <TextBlock DockPanel.Dock="Bottom" x:Name="SyncWhere" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,6,0,0"><StackPanel><StackPanel x:Name="Catalog" Visibility="Collapsed"/><StackPanel x:Name="SyncList"/></StackPanel></ScrollViewer>
+                <TextBlock DockPanel.Dock="Bottom" x:Name="SyncWhere" FontSize="13" Foreground="#8C95A8" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0"><StackPanel><StackPanel x:Name="LocalList"/><StackPanel x:Name="DriveList"/><StackPanel x:Name="Catalog" Visibility="Collapsed"/><StackPanel x:Name="SyncList" Visibility="Collapsed"/></StackPanel></ScrollViewer>
               </DockPanel>
+              <!-- 2.8 MAP page right side: one tab bar, three sliders. WAOV = AVATARS | WORLDS | ITEMS (browse),
+                   MAP = AVATARS | MAP | ITEMS (tick 1 + 1, then GO), MY UPLOADS = your own avatars. -->
               <DockPanel x:Name="Slide3" Visibility="Collapsed">
-                <TextBlock DockPanel.Dock="Top" Text="AVATAR" FontSize="18" FontWeight="Bold" Foreground="#FFFF55"/>
-                <ListBox DockPanel.Dock="Top" x:Name="AviList" Height="76" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="18"/>
-                <TextBlock DockPanel.Dock="Top" Text="PART" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,6,0,0"/>
-                <ComboBox DockPanel.Dock="Top" x:Name="PartPick" FontSize="18"/>
-                <TextBlock DockPanel.Dock="Top" Text="ITEM" FontSize="18" FontWeight="Bold" Foreground="#FFFF55" Margin="0,6,0,0"/>
-                <ListBox DockPanel.Dock="Top" x:Name="ItemList" Height="76" Background="#000000" Foreground="#FFFFFF" BorderBrush="#55FFFF" FontSize="18"/>
-                <StackPanel DockPanel.Dock="Top" x:Name="MapRows" Margin="0,6,0,0"/>
-                <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock x:Name="MapSteps" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap"/></ScrollViewer>
+                <TextBlock DockPanel.Dock="Top" x:Name="TileBInfo" FontSize="13" Foreground="#8C95A8" Margin="0,0,0,6"/>
+                <UniformGrid DockPanel.Dock="Top" x:Name="SlTabs" Rows="1" Columns="3" Margin="0,0,0,8">
+                  <Border x:Name="Sl1B" BorderThickness="2" BorderBrush="Transparent" Margin="2"><Button x:Name="Sl1" Style="{DynamicResource Px}" FontSize="14" Padding="0,4" Margin="0"/></Border>
+                  <Border x:Name="Sl2B" BorderThickness="2" BorderBrush="Transparent" Margin="2"><Button x:Name="Sl2" Style="{DynamicResource Px}" FontSize="14" Padding="0,4" Margin="0"/></Border>
+                  <Border x:Name="Sl3B" BorderThickness="2" BorderBrush="Transparent" Margin="2"><Button x:Name="Sl3" Style="{DynamicResource Px}" FontSize="14" Padding="0,4" Margin="0"/></Border>
+                </UniformGrid>
+                <Button DockPanel.Dock="Top" x:Name="AddMine" Content="+ ADD MY AVATAR" Style="{DynamicResource Px}" FontSize="14" Padding="0,4" Margin="0,0,0,8" Visibility="Collapsed"/>
+                <StackPanel DockPanel.Dock="Bottom" x:Name="OldMap" Visibility="Collapsed">
+                  <ListBox x:Name="AviList"/><ListBox x:Name="ItemList"/><StackPanel x:Name="MapRows"/><TextBlock x:Name="MapSteps"/>
+                  <Button x:Name="UCheck" IsEnabled="False"/><Button x:Name="Approve" IsEnabled="False"/>
+                </StackPanel>
+                <Grid>
+                  <ScrollViewer x:Name="BrowseScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Browse"/></ScrollViewer>
+                  <StackPanel x:Name="MapView" Visibility="Collapsed">
+                    <TextBlock Text="YOUR PICKS" FontSize="16" FontWeight="Bold" Foreground="#FFFF55" Margin="0,0,0,6"/>
+                    <TextBlock x:Name="PickAvi" FontSize="15" Foreground="#E6E9F0" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                    <TextBlock x:Name="PickItem" FontSize="15" Foreground="#E6E9F0" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <TextBlock Text="BODY PART" FontSize="13" Foreground="#8C95A8" Margin="0,0,0,2"/>
+                    <ComboBox x:Name="PartPick" FontSize="15" Margin="0,0,0,10"/>
+                    <Button x:Name="GoMap" Content="GO" Style="{DynamicResource Px}" FontSize="16" Padding="0,6" Margin="0" IsEnabled="False"/>
+                    <TextBlock x:Name="MapNote" FontSize="13" Foreground="#8C95A8" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                  </StackPanel>
+                </Grid>
               </DockPanel>
               <StackPanel x:Name="Slide4" Visibility="Collapsed">
-                <TextBlock Text="2-CLICK UPLOAD" FontSize="18" FontWeight="Bold" Foreground="#FFFF55"/>
-                <TextBlock x:Name="Slide4Text" FontSize="18" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                <TextBlock Text="2-CLICK UPLOAD" FontSize="16" FontWeight="Bold" Foreground="#FFFF55"/>
+                <TextBlock x:Name="Slide4Text" FontSize="15" Foreground="#E6E9F0" TextWrapping="Wrap" Margin="0,8,0,0"/>
               </StackPanel>
             </Grid>
           </Border>
@@ -552,7 +576,7 @@ function Show-Menu {
   $w.Title = "We Are One Voice v$KitVersion" + $(if ($fromApp) { '' } else { ' (repo copy)' })
   $w.Resources.MergedDictionaries.Add((New-Xaml $Styles))
   try { $w.Icon = Img 'waov.ico' } catch { }
-  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','CopyBadge','CopyBadgeText','FindDrive','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','SeeAvi','AviNote','AviTiles','Slide4Text','OpenHub','OpenVrc') { $g[$n] = $w.FindName($n) }
+  $g = @{}; foreach ($n in 'Root','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','CopyBadge','CopyBadgeText','FindDrive','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','SeeAvi','AviNote','AviTiles','Slide4Text','OpenHub','OpenVrc','LocalSync','MyUp','WaovBtn','MapGo','Sl1','Sl2','Sl3','Sl1B','Sl2B','Sl3B','SlTabs','AddMine','Browse','MapView','PickAvi','PickItem','GoMap','MapNote','LinkPh','DriveList','LocalList','OpenDl','BrowseScroll') { $g[$n] = $w.FindName($n) }
   if (-not $script:HasMap) { $g.Dot3.Visibility = 'Collapsed' }
   $g.Stamp.Text = "v$KitVersion"
   if ($script:UpdateNote -and $script:UpdateNote -ne 'offline') { $g.Stamp.Foreground = '#FFFF55'; $g.StampNote.Text = 'UPDATE AVAILABLE: ' + $script:UpdateNote }
@@ -744,7 +768,7 @@ function Show-Menu {
     $g.ItemList.Items.Clear(); $script:ItemChoices = @(Get-UnpackedItems)
     foreach ($i in $script:ItemChoices) { [void]$g.ItemList.Items.Add(('{0}   {1}' -f $i.name, $(if ($i.item) { $i.item.bone } else { 'no item.json' }))) }
     if (-not $script:ItemChoices.Count) { [void]$g.ItemList.Items.Add('no items yet: GET, then UNPACK') }
-    $g.TileBInfo.Text = ("AVATARS {0}`nITEMS {1}" -f $script:AviChoices.Count, $script:ItemChoices.Count)
+    $g.TileBInfo.Text = ("{0} avatars · {1} items" -f $script:AviChoices.Count, $script:ItemChoices.Count)
   }
   $render3 = {
     $g.MapRows.Children.Clear(); $g.Approve.IsEnabled = $false
@@ -883,13 +907,13 @@ function Show-Menu {
       $on = ($n -eq $i + 2)
       $v = $(if ($on) { 'Visible' } else { 'Collapsed' })
       $pan[$i].Visibility = $v; $til[$i].Visibility = $v
-      $tab[$i].Background = $(if ($on) { '#FFFF55' } else { '#AAAAAA' })
+      $tab[$i].Background = $(if ($i -eq 1) { if ($on) { '#C9BE6A' } else { '#8A8A8A' } } elseif ($on) { '#FFFF55' } else { '#AAAAAA' })   # 2026-11-30: MAP tab duller
     }
     & $paintDots
     $g.Next.Visibility = $(if ($n -eq 1) { 'Visible' } else { 'Collapsed' })
     $g.Back.Visibility = $(if ($n -gt 1) { 'Visible' } else { 'Collapsed' })
     $g.Recheck.Visibility = $(if ($n -eq 1) { 'Visible' } else { 'Collapsed' })
-    if ($n -eq 3) { & $fillLists; & $render3 }
+    if ($n -eq 3) { & $fillLists; & $render3; & $showMode $script:Mode3 }
     if ($n -eq 4) {
       $g.Upload.IsEnabled = [bool]$script:Ready4
       $g.Slide4Text.Text = "1  Open Unity 2022.3 with your avatar project (HUB).`n2  Open VRChat SDK > Show Control Panel.`n3  Sign in to VRChat yourself. We never see your password.`n4  Builder tab, then Build and Publish yourself.`n5  MY AVATARS shows it on your account."
@@ -935,12 +959,7 @@ function Show-Menu {
     }
     return $n
   }
-  $g.Sync.Add_Click({
-    Play-Beep
-    $caught = & $catchDownloads
-    & $syncNow; if ($showCatalog) { & $showCatalog }
-    if ($caught) { $g.SyncWhere.Text = "[v] caught $caught new" }
-  })
+  # 2.8: SYNC is now the Drive list (see SYNC below); catching Downloads moved to LOCAL SYNC with the strict name rule.
   # DOWNLOAD AVATARS + PAIR (2026-11-14). Opens the waov.art store; pairing uses a one-time code, never a password.
   $PairApi = $(if ($PairApiOverride) { $PairApiOverride } else { 'https://waov.art/.netlify/functions/widget-pair' })
   $PairFile = Join-Path $AppRoot 'pair.json'
@@ -1072,7 +1091,7 @@ function Show-Menu {
     } catch { $g.PairCode.Text = 'could not reach waov.art (WAOV-E70)'; Write-Log 'WAOV-E70' "pair code request failed: $($_.Exception.Message)"; return }
     $script:PairReq = $r; $script:PairTicks = 0
     $g.PairCode.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFromString('#FFFF55')
-    $g.PairCode.Text = "Your code: $($r.code)   Type it into PAIR WIDGET on waov.art (bottom right yellow button)."
+    $g.PairCode.Text = "Code $($r.code) · enter it on waov.art"
     Write-Log 'WAOV-I51' 'pair code shown'
     # copy first (SetDataObject with copy = true keeps it on the clipboard even if this window closes), flash the badge, then open the browser
     $copied = Copy-Text ([string]$r.code)
@@ -1123,19 +1142,30 @@ function Show-Menu {
   $script:FetchProc = $null; $script:FetchFinished = $false
   $setFetchBar = { param([double]$f) $wd = [math]::Max(0, $g.FetchBox.ActualWidth - 4); $g.FetchFill.Width = [math]::Max(0, [math]::Min(1, $f)) * $wd }
   $fetchFail = { param([string]$msg, [string]$code) $g.FetchText.Text = "$msg ($code)"; $g.FetchText.Foreground = '#FF5555'; Write-Log $code $msg }
-  $g.Run.Add_Click({
-    Play-Beep
-    $link = $g.LinkBox.Text.Trim()
+  # 2.8: the user's real Downloads folder (Windows known folder, can be moved), else %USERPROFILE%\Downloads
+  $getDownloads = {
+    try { $v = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction Stop).'{374DE290-123F-4565-9164-39C4925E467B}'
+      if ($v) { $v = [Environment]::ExpandEnvironmentVariables([string]$v); if (Test-Path $v) { return $v } } } catch { }
+    return (Join-Path $env:USERPROFILE 'Downloads')
+  }
+  # one fetch path for all three: DOWNLOAD ALL (bundle, whole folder), a SYNC row DOWNLOAD (bundle, one folder),
+  # and the 2-click DOWNLOAD of a pasted link (full download + unpack, as before)
+  $startFetch = {
+    param([string]$link, [bool]$bundle, [string]$label)
+    if ($script:FetchProc -and -not $script:FetchProc.HasExited) { & $fetchFail 'A download is already running' 'WAOV-E79'; return }
     if ($link -notmatch '^https://drive\.google\.com/[A-Za-z0-9/_\-?=&%.#]+$') { & $fetchFail 'Paste a Google Drive link that starts with https://drive.google.com/' 'WAOV-E75'; return }
     $py = Get-PythonExe
     if (-not $py -or -not (Test-PyLibs $py)) { & $fetchFail 'Python is not ready. Go to 1 CHECKS and press GO' 'WAOV-E76'; return }
     if (-not (Test-Path $FetchPy)) { & $fetchFail 'drive-fetch.py is missing from this kit' 'WAOV-E77'; return }
     New-Item -ItemType Directory -Path $AppRoot -Force | Out-Null
     if (Test-Path $StatusFile) { Remove-Item $StatusFile -Force -ErrorAction SilentlyContinue }
-    $g.Run.IsEnabled = $false; $g.ResultBox.Visibility = 'Collapsed'; $g.Upload.IsEnabled = $false; $g.UpTile.Visibility = 'Collapsed'; $g.Upload.Content = 'UPLOAD 1/2'; $script:UpArmed = $false
+    $g.Run.IsEnabled = $false; $g.ResultBox.Visibility = 'Collapsed'; $g.OpenDl.Visibility = 'Collapsed'; $g.Upload.IsEnabled = $false; $g.UpTile.Visibility = 'Collapsed'; $g.Upload.Content = 'UPLOAD 1/2'; $script:UpArmed = $false
     $g.FetchText.Foreground = '#FFFF55'; $g.FetchText.Text = 'starting ...'; & $setFetchBar 0.02; $script:FetchFinished = $false
-    $script:FetchProc = Start-Process -FilePath $py -ArgumentList @(('"' + $FetchPy + '"'), '--link', ('"' + $link + '"'), '--assets', ('"' + $AssetsRoot + '"'), '--status', ('"' + $StatusFile + '"'), '--kit', $KitVersion) -PassThru -WindowStyle Hidden
-    Write-Log 'WAOV-I60' 'drive run started'
+    $script:FetchBundle = $bundle
+    $argv = @(('"' + $FetchPy + '"'), '--link', ('"' + $link + '"'), '--assets', ('"' + $AssetsRoot + '"'), '--status', ('"' + $StatusFile + '"'), '--kit', $KitVersion)
+    if ($bundle) { $argv += @('--bundle', '--out', ('"' + (& $getDownloads) + '"'), '--label', ('"' + $(if ($label) { $label } else { 'WAOV Avatars' }) + '"')) }
+    $script:FetchProc = Start-Process -FilePath $py -ArgumentList $argv -PassThru -WindowStyle Hidden
+    Write-Log 'WAOV-I60' $(if ($bundle) { "drive download started ($label)" } else { 'drive run started' })
     if ($script:FetchTimer) { $script:FetchTimer.Stop() }
     $script:FetchTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:FetchTimer.Interval = [TimeSpan]::FromMilliseconds(700)
     $script:FetchTimer.Add_Tick({
@@ -1144,12 +1174,16 @@ function Show-Menu {
       $over = ($st -and $st.done) -or $script:FetchProc.HasExited
       if (-not $over) { return }
       $script:FetchTimer.Stop(); $script:FetchFinished = $true; $g.Run.IsEnabled = $true
-      if ($st -and $st.done -and $st.ok -and @($st.items).Count) {
+      if ($script:FetchBundle -and $st -and $st.done -and $st.ok -and $st.bundle) {
+        & $setFetchBar 1; $g.FetchText.Foreground = '#55FF55'; $g.FetchText.Text = "$($st.line) · in Downloads. Press LOCAL SYNC to file it."
+        $g.OpenDl.Tag = [string]$st.bundle; $g.OpenDl.Visibility = 'Visible'
+        Write-Log 'WAOV-I69' "zip saved to Downloads: $($st.bundle)"
+      } elseif ($st -and $st.done -and $st.ok -and @($st.items).Count) {
         & $setFetchBar 1
         $it = @($st.items)[0]
         try { $bi = New-Object System.Windows.Media.Imaging.BitmapImage; $bi.BeginInit(); $bi.UriSource = New-Object Uri ([string]$it.feature); $bi.CacheOption = 'OnLoad'; $bi.EndInit(); $g.FeatureImg.Source = $bi } catch { }
         $n = @($st.items).Count
-        if ($n -eq 1) { $g.ResultText.Text = "[v] Downloaded: $($it.name)`n$($it.kind), filed in $($it.folder)" } else { $g.ResultText.Text = "[v] $n assets downloaded, filed and unpacked.`nShowing $($it.name)." }
+        $g.ResultText.Text = "[v] $n ready · $($it.name)"
         $g.ResultBox.Visibility = 'Visible'; $g.Upload.IsEnabled = $true
         $script:Ready4 = $true; Write-Log 'WAOV-I61' "drive run finished, $n asset(s)"
         & $syncNow; & $paintDots
@@ -1159,17 +1193,21 @@ function Show-Menu {
       }
     })
     $script:FetchTimer.Start()
-  })
+  }
+  # DOWNLOAD ALL (2.8, was RUN): every avatar in the WAOV Avatars Drive folder, one zip into Downloads
+  $g.Run.Add_Click({ Play-Beep; & $startFetch $AvatarsLink $true 'WAOV Avatars' })
+  $g.OpenDl.Add_Click({ Play-Beep; $p = [string]$g.OpenDl.Tag; if ($p -and (Test-Path $p)) { Start-Process explorer.exe -ArgumentList ('/select,"' + $p + '"') } })
+  $g.LinkBox.Add_TextChanged({ $g.LinkPh.Visibility = $(if ($g.LinkBox.Text) { 'Collapsed' } else { 'Visible' }) })
   # 2-CLICK DOWNLOAD: click 1 arms (sends nothing), click 2 is the go and runs the same RUN as before. Needs a paired PC.
-  $g.Links.Text = "Store+pair: waov.art/perk-center`nZips: waov.art/stuff"
+  $g.Links.Text = ''   # 2.8: the REWARDS square does this now
   $g.TwoDown.IsEnabled = (Test-Path $PairFile)
-  if (-not $g.TwoDown.IsEnabled) { $g.TwoDown.Content = '2-CLICK DOWNLOAD - PAIR FIRST' }
+  if (-not $g.TwoDown.IsEnabled) { $g.TwoDown.Content = 'PAIR FIRST' }
   $script:DownArmed = $false; $script:UpArmed = $false
-  $downReset = { $script:DownArmed = $false; if ($g.TwoDown.IsEnabled) { $g.TwoDown.Content = '2-CLICK DOWNLOAD 1/2' } }
+  $downReset = { $script:DownArmed = $false; if ($g.TwoDown.IsEnabled) { $g.TwoDown.Content = 'DOWNLOAD 1/2' } }
   $g.TwoDown.Add_Click({
     Play-Beep
     if (-not $script:DownArmed) {
-      $script:DownArmed = $true; $g.TwoDown.Content = 'CONFIRM DOWNLOAD 2/2'
+      $script:DownArmed = $true; $g.TwoDown.Content = 'CONFIRM 2/2'
       if ($script:DownTimer) { $script:DownTimer.Stop() }
       $script:DownTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:DownTimer.Interval = [TimeSpan]::FromSeconds(8)
       $script:DownTimer.Add_Tick({ $script:DownTimer.Stop(); & $downReset }); $script:DownTimer.Start()
@@ -1178,8 +1216,8 @@ function Show-Menu {
     if ($script:DownTimer) { $script:DownTimer.Stop() }
     & $downReset
     if (-not $g.LinkBox.Text.Trim() -and $DriveLink -match '^https://drive\.google\.com/') { $g.LinkBox.Text = $DriveLink }
-    Write-Log 'WAOV-I63' '2-click download: second click, running RUN'
-    $g.Run.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    Write-Log 'WAOV-I63' '2-click download: second click, downloading the pasted link'
+    & $startFetch $g.LinkBox.Text.Trim() $false ''
   })
   # ---------- 2026-11-30 SEE AVATARS: list-avatars.py reads the public Drive folder, tiles fill one by one ----------
   $ListPy = Join-Path $Launcher 'list-avatars.py'
@@ -1219,6 +1257,301 @@ function Show-Menu {
     })
     $script:AviTimer.Start()
   })
+  # ---------- 2.8 SYNC: the WAOV Avatars Drive list fills row by row (OPEN + DOWNLOAD), saved on this PC ----------
+  # Rows are matched by Drive folder id: new ones get NEW, ones gone from Drive drop off, an unreachable Drive changes nothing.
+  $SyncCache = Join-Path $AppRoot 'sync-list.json'
+  $isDriveFolder = { param([string]$u) [bool]($u -match '^https://drive\.google\.com/drive/folders/[A-Za-z0-9_-]+$') }
+  $readCache = { if (Test-Path $SyncCache) { try { return @((Get-Content $SyncCache -Raw | ConvertFrom-Json).rows | Where-Object { $_.id }) } catch { } }; return @() }
+  $syncNote = { param([string]$msg, [string]$color) $g.AviNote.Text = $msg; $g.AviNote.Foreground = $color }
+  $addDriveRow = {
+    param($r, [bool]$isNew, [bool]$fade)
+    $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,6'
+    $dl = New-Object System.Windows.Controls.Button; $dl.Content = 'DOWNLOAD'; $dl.Style = $w.FindResource('Px'); $dl.FontSize = 12; $dl.Padding = '6,2'; $dl.Margin = '4,0,0,0'; $dl.Tag = $r
+    $op = New-Object System.Windows.Controls.Button; $op.Content = 'OPEN'; $op.Style = $w.FindResource('Px'); $op.FontSize = 12; $op.Padding = '6,2'; $op.Margin = '4,0,0,0'; $op.Tag = [string]$r.url
+    [System.Windows.Controls.DockPanel]::SetDock($dl, 'Right'); [System.Windows.Controls.DockPanel]::SetDock($op, 'Right')
+    $op.Add_Click({ param($s) Play-Beep; if (& $isDriveFolder ([string]$s.Tag)) { Write-Log 'WAOV-I92' "sync row opened $($s.Tag)"; Start-Process ([string]$s.Tag) } })
+    $dl.Add_Click({ param($s) Play-Beep; $x = $s.Tag; if (& $isDriveFolder ([string]$x.url)) { & $startFetch ([string]$x.url) $true ([string]$x.name) } })
+    [void]$row.Children.Add($dl); [void]$row.Children.Add($op)
+    $t = New-Object System.Windows.Controls.TextBlock; $t.FontSize = 15; $t.Foreground = '#E6E9F0'; $t.VerticalAlignment = 'Center'; $t.TextTrimming = 'CharacterEllipsis'
+    $t.Text = [string]$r.name
+    if ($isNew) { $nt = New-Object System.Windows.Controls.TextBlock; $nt.Text = ' NEW'; $nt.Foreground = '#55FF55'; $nt.FontSize = 12; $nt.VerticalAlignment = 'Center'; [System.Windows.Controls.DockPanel]::SetDock($nt, 'Right'); [void]$row.Children.Add($nt) }
+    [void]$row.Children.Add($t)
+    if ($fade) { $row.Opacity = 0; [void]$g.DriveList.Children.Add($row); Fade-In $row } else { [void]$g.DriveList.Children.Add($row) }
+  }
+  $drawCache = {
+    $g.DriveList.Children.Clear(); $rows = @(& $readCache)
+    foreach ($r in $rows) { & $addDriveRow $r $false $false }
+    if ($rows.Count) { & $syncNote "$($rows.Count) avatars · saved list" '#8C95A8' }
+  }
+  $g.Sync.Add_Click({
+    Play-Beep
+    if (-not (& $isDriveFolder $AvatarsLink)) { & $syncNote 'The avatars folder link is not set in this kit yet (WAOV-E94)' '#FF5555'; return }
+    $py = Get-PythonExe
+    if (-not $py -or -not (Test-PyLibs $py)) { & $syncNote 'Python is not ready. Run 1 CHECKS first (WAOV-E90)' '#FF5555'; return }
+    if (-not (Test-Path $ListPy)) { & $syncNote 'list-avatars.py is missing from this kit (WAOV-E95)' '#FF5555'; return }
+    New-Item -ItemType Directory -Path $AppRoot -Force | Out-Null
+    if (Test-Path $AviJson) { Remove-Item $AviJson -Force -ErrorAction SilentlyContinue }
+    $script:SyncOld = @(& $readCache)
+    $g.Sync.IsEnabled = $false; $g.DriveList.Children.Clear(); & $syncNote 'syncing ...' '#FFFF55'
+    $script:SyncProc = Start-Process -FilePath $py -ArgumentList @(('"' + $ListPy + '"'), ('"' + $AvatarsLink + '"'), '--out', ('"' + $AviJson + '"')) -PassThru -WindowStyle Hidden
+    if ($script:SyncTimer) { $script:SyncTimer.Stop() }
+    $script:SyncTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SyncTimer.Interval = [TimeSpan]::FromMilliseconds(400)
+    $script:SyncQueue = $null
+    $script:SyncTimer.Add_Tick({
+      if ($null -eq $script:SyncQueue) {
+        if (-not $script:SyncProc.HasExited) { return }
+        $r = $null; if (Test-Path $AviJson) { try { $r = Get-Content $AviJson -Raw | ConvertFrom-Json } catch { } }
+        if (-not $r -or -not $r.ok) {
+          $script:SyncTimer.Stop(); $g.Sync.IsEnabled = $true; & $drawCache
+          & $syncNote 'Drive not reachable · your saved list is unchanged (WAOV-E92)' '#FF5555'; Write-Log 'WAOV-E92' 'sync: Drive list failed, cache kept'; return
+        }
+        $old = @{}; foreach ($o in $script:SyncOld) { $old[[string]$o.id] = $o }
+        $now = (Get-Date).ToString('s'); $rows = New-Object System.Collections.ArrayList; $seen = @{}; $nNew = 0
+        foreach ($a in @($r.avatars)) {
+          $id = [string]$a.id; if (-not $id -or $seen[$id]) { continue }; $seen[$id] = $true
+          $was = $old[$id]; if (-not $was) { $nNew++ }
+          [void]$rows.Add([pscustomobject]@{ id = $id; name = [string]$a.title; url = [string]$a.url; firstSeen = $(if ($was) { [string]$was.firstSeen } else { $now }); isNew = (-not $was) -and ($script:SyncOld.Count -gt 0) })
+        }
+        $nGone = @($script:SyncOld | Where-Object { -not $seen[[string]$_.id] }).Count
+        @{ saved = $now; rows = @($rows | ForEach-Object { [pscustomobject]@{ id = $_.id; name = $_.name; url = $_.url; firstSeen = $_.firstSeen } }) } | ConvertTo-Json -Depth 4 | Set-Content -Path $SyncCache -Encoding UTF8
+        $script:SyncStats = "[v] $($rows.Count) avatars · $nNew new · $nGone removed"
+        Write-Log 'WAOV-I90' "sync: $($rows.Count) listed, $nNew new, $nGone removed"
+        $script:SyncQueue = $rows
+        return
+      }
+      if ($script:SyncQueue.Count -eq 0) { $script:SyncTimer.Stop(); $g.Sync.IsEnabled = $true; & $syncNote $script:SyncStats '#55FF55'; return }
+      $x = $script:SyncQueue[0]; $script:SyncQueue.RemoveAt(0); & $addDriveRow $x ([bool]$x.isNew) $true
+    })
+    $script:SyncTimer.Start()
+  })
+  & $drawCache
+
+  # ---------- 2.8 LOCAL SYNC: Downloads, last 3 days, strict WAOV names; copy, unzip, file, show the path ----------
+  $NameRx = '^(AVI|ITE|WOR)-0[12]([123])00-\d{8}-\d{4}$'
+  $typeDigit = @{ AVI = '3'; ITE = '1'; WOR = '2' }
+  $folderOf = @{ AVI = 'WAOV avatars'; ITE = 'WAOV items'; WOR = 'WAOV worlds' }
+  $kindOf = @{ AVI = 'avi'; ITE = 'item'; WOR = 'world' }
+  $testName = { param([string]$base) if ($base -match $NameRx -and $typeDigit[$Matches[1]] -eq $Matches[2]) { return $Matches[1] }; return $null }
+  $unpackInto = {
+    param([string]$zip, [string]$dir, [string]$name, [string]$kind)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $stage = Join-Path $dir '_outer'; $asset = Join-Path $dir 'asset'
+    foreach ($p in @($stage, $asset)) { if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $stage)
+    $inner = Get-ChildItem $stage -Filter '*-asset.zip' -Recurse | Select-Object -First 1
+    if ($inner) { [System.IO.Compression.ZipFile]::ExtractToDirectory($inner.FullName, $asset); Remove-Item $stage -Recurse -Force } else { Move-Item $stage $asset }
+    $ij = Get-ChildItem $asset -Filter 'item.json' -Recurse | Select-Object -First 1
+    if ($ij) { Copy-Item $ij.FullName (Join-Path $dir 'item.json') -Force }
+    $files = @(Get-ChildItem $asset -Recurse -File | ForEach-Object { $_.FullName.Substring($asset.Length + 1) })
+    @{ name = $name; type = $kind; sha256 = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower(); at = (Get-Date).ToString('s'); kitVersion = $KitVersion; files = $files; from = 'local sync' } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $dir 'unpacked.json') -Encoding UTF8
+  }
+  $addLocalRow = {
+    param([string]$title, [string]$note, [string]$color, [string]$path)
+    $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,6'
+    if ($path) {
+      $b = New-Object System.Windows.Controls.Button; $b.Content = 'OPEN FOLDER'; $b.Style = $w.FindResource('Px'); $b.FontSize = 12; $b.Padding = '6,2'; $b.Margin = '4,0,0,0'; $b.Tag = $path; $b.VerticalAlignment = 'Top'
+      $b.Add_Click({ param($s) Play-Beep; if (Test-Path ([string]$s.Tag)) { Start-Process explorer.exe -ArgumentList ('"' + [string]$s.Tag + '"') } })
+      [System.Windows.Controls.DockPanel]::SetDock($b, 'Right'); [void]$row.Children.Add($b)
+    }
+    $sp = New-Object System.Windows.Controls.StackPanel
+    $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = $title; $t1.FontSize = 15; $t1.Foreground = '#E6E9F0'; $t1.TextTrimming = 'CharacterEllipsis'; [void]$sp.Children.Add($t1)
+    $t2 = New-Object System.Windows.Controls.TextBlock; $t2.Text = $note; $t2.FontSize = 13; $t2.Foreground = $color; $t2.TextWrapping = 'Wrap'; [void]$sp.Children.Add($t2)
+    if ($path) { $t3 = New-Object System.Windows.Controls.TextBlock; $t3.Text = $path; $t3.FontSize = 12; $t3.Foreground = '#5A6378'; $t3.TextTrimming = 'CharacterEllipsis'; $t3.ToolTip = $path; [void]$sp.Children.Add($t3) }
+    [void]$row.Children.Add($sp)
+    $row.Opacity = 0; [void]$g.LocalList.Children.Add($row); Fade-In $row
+  }
+  $g.LocalSync.Add_Click({
+    Play-Beep
+    if ($script:LsTimer -and $script:LsTimer.IsEnabled) { return }
+    $g.LocalSync.IsEnabled = $false; $g.LocalList.Children.Clear()
+    $h = New-Object System.Windows.Controls.TextBlock; $h.Text = 'LOCAL SYNC · Downloads, last 3 days'; $h.FontSize = 13; $h.Foreground = '#8C95A8'; $h.Margin = '0,0,0,6'; [void]$g.LocalList.Children.Add($h)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $dl = & $getDownloads; $cut = (Get-Date).AddDays(-3)
+    $q = New-Object System.Collections.ArrayList; $seen = @{}; $script:LsTmp = $null
+    foreach ($z in @(Get-ChildItem $dl -Filter '*.zip' -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt $cut } | Sort-Object LastWriteTime -Descending)) {
+      $base = ($z.BaseName -replace '\s*\(\d+\)$', '')
+      if ($base -like 'WAOV Avatars *') {          # a DOWNLOAD ALL bundle: open it in temp and take the zips inside
+        try {
+          if (-not $script:LsTmp) { $script:LsTmp = Join-Path $env:TEMP ('waov-ls-' + [guid]::NewGuid().ToString('N')) }
+          $bt = Join-Path $script:LsTmp ([string]$q.Count); [System.IO.Compression.ZipFile]::ExtractToDirectory($z.FullName, $bt)
+          foreach ($iz in Get-ChildItem $bt -Filter '*.zip' -File -Recurse) {
+            $ib = ($iz.BaseName -replace '\s*\(\d+\)$', ''); if ($seen[$ib]) { continue }; $seen[$ib] = $true
+            $tp = & $testName $ib; [void]$q.Add(@{ src = $iz.FullName; base = $ib; type = $tp; bad = $(if ($tp) { '' } else { 'name does not match the WAOV rule' }) })
+          }
+        } catch { [void]$q.Add(@{ src = $z.FullName; base = $z.Name; bad = "could not open the bundle: $($_.Exception.Message)" }) }
+        continue
+      }
+      if ($base -like '*-asset' -or $seen[$base]) { continue }
+      $tp = & $testName $base
+      if ($tp) { $seen[$base] = $true; [void]$q.Add(@{ src = $z.FullName; base = $base; type = $tp; bad = '' }) }
+      elseif ($base -match '^(AVI|ITE|WOR)-') { $seen[$base] = $true; [void]$q.Add(@{ src = $z.FullName; base = $base; bad = 'name does not match the WAOV rule' }) }
+    }
+    $script:LsQ = $q; $script:LsStats = @{ filed = 0; here = 0; bad = 0 }; $script:LsNew = @{}
+    if (-not $q.Count) { & $addLocalRow 'Nothing to file' 'No WAOV zips in Downloads from the last 3 days' '#8C95A8' ''; $g.SyncWhere.Text = '[v] nothing new in Downloads'; $g.LocalSync.IsEnabled = $true; return }
+    Write-Log 'WAOV-I58' "local sync: $($q.Count) candidate zip(s) in $dl"
+    $script:LsTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:LsTimer.Interval = [TimeSpan]::FromMilliseconds(300)
+    $script:LsTimer.Add_Tick({
+      if ($script:LsQ.Count -eq 0) {
+        $script:LsTimer.Stop()
+        if ($script:LsTmp -and (Test-Path $script:LsTmp)) { Remove-Item $script:LsTmp -Recurse -Force -ErrorAction SilentlyContinue }
+        $s = $script:LsStats; $g.SyncWhere.Text = "[v] $($s.filed) filed · $($s.here) already here · $($s.bad) skipped"
+        if ($s.filed -gt 0) {
+          $script:NewTypes = $script:LsNew; $script:WaovPulse = $true
+          $lb = New-Object System.Windows.Controls.Button; $lb.Content = 'LINK TO WAOV'; $lb.Style = $w.FindResource('Px'); $lb.FontSize = 14; $lb.Padding = '0,6'; $lb.Margin = '0,4,0,0'
+          $lb.Add_Click({ Play-Beep; & $go 3 }); [void]$g.LocalList.Children.Add($lb)
+        }
+        & $syncNow; $g.LocalSync.IsEnabled = $true; return
+      }
+      $x = $script:LsQ[0]; $script:LsQ.RemoveAt(0)
+      if ($x.bad) { $script:LsStats.bad++; & $addLocalRow $x.base "skipped · $($x.bad)" '#FF5555' ''; return }
+      $dir = Join-Path (Join-Path $AssetsRoot $folderOf[$x.type]) $x.base
+      if (Test-Path (Join-Path $dir 'unpacked.json')) { $script:LsStats.here++; & $addLocalRow $x.base 'already here' '#8C95A8' $dir; return }
+      try {
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $zip = Join-Path $dir ($x.base + '.zip'); Copy-Item $x.src $zip -Force
+        & $unpackInto $zip $dir $x.base $kindOf[$x.type]
+        $script:LsStats.filed++; $script:LsNew[$kindOf[$x.type]] = $true; $script:NewNames[$x.base] = $true
+        & $addLocalRow $x.base '[v] filed and unzipped' '#55FF55' $dir; Write-Log 'WAOV-I56' "local sync filed $($x.base)"
+      } catch {
+        $script:LsStats.bad++; & $addLocalRow $x.base "still zipped · could not unzip: $($_.Exception.Message). Unzip it by hand." '#FF5555' $dir
+        Write-Log 'WAOV-E84' "local sync unzip failed $($x.base): $($_.Exception.Message)"
+      }
+    })
+    $script:LsTimer.Start()
+  })
+
+  # ---------- 2.8 MAP page: MY AVI, MY UPLOADS, WAOV (AVATARS | WORLDS | ITEMS), MAP (AVATARS | MAP | ITEMS) ----------
+  $script:Mode3 = 'waov'; $script:Slider3 = 1; $script:MapSel = @{ avi = $null; item = $null }; $script:NewNames = @{}; $script:NewTypes = $null
+  $script:WaovPulse = $false; $script:MapOpened = $false; $script:VrcCache = @{}; $script:Checks = @()
+  $kindDir = @{ avi = 'WAOV avatars'; item = 'WAOV items'; world = 'WAOV worlds' }
+  $listAssets = {
+    param([string]$kind)
+    $dir = Join-Path $AssetsRoot $kindDir[$kind]; $out = @()
+    foreach ($d in @(Get-ChildItem $dir -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'unpacked.json') })) {
+      $when = $d.LastWriteTime; try { $u = Get-Content (Join-Path $d.FullName 'unpacked.json') -Raw | ConvertFrom-Json; if ($u.at) { $when = [datetime]$u.at } } catch { }
+      $out += [pscustomobject]@{ name = $d.Name; path = $d.FullName; when = $when; kind = $kind }
+    }
+    return @($out | Sort-Object when -Descending)
+  }
+  # uploaded to VRChat yet? the VRChat SDK writes the avatar id (avtr_...) or world id (wrld_...) into the scene or prefab on the first upload
+  $vrcUploaded = {
+    param([string]$path, [string]$kind)
+    if ($script:VrcCache.ContainsKey($path)) { return $script:VrcCache[$path] }
+    $pat = $(if ($kind -eq 'world') { 'blueprintId: wrld_' } else { 'blueprintId: avtr_' })
+    $root = $(if (Test-Path (Join-Path $path 'Assets')) { Join-Path $path 'Assets' } else { $path })
+    $hit = Get-ChildItem $root -Recurse -Depth 8 -File -Include '*.prefab', '*.unity' -ErrorAction SilentlyContinue | Select-Object -First 400 | Select-String -SimpleMatch $pat -List -ErrorAction SilentlyContinue | Select-Object -First 1
+    $script:VrcCache[$path] = [bool]$hit; return [bool]$hit
+  }
+  $addTile3 = {
+    param($a, [string]$kind, [bool]$pick)
+    $b = New-Object System.Windows.Controls.Border; $b.Background = '#13204A'; $b.BorderBrush = '#2A6F80'; $b.BorderThickness = [System.Windows.Thickness]1; $b.Padding = '8,6,8,6'; $b.Margin = '0,0,0,6'
+    $dp = New-Object System.Windows.Controls.DockPanel
+    if ($pick) {
+      $cb = New-Object System.Windows.Controls.CheckBox; $cb.VerticalAlignment = 'Center'; $cb.Margin = '8,0,0,0'; $cb.Tag = @{ a = $a; kind = $kind }
+      $cb.IsChecked = [bool]($script:MapSel[$kind] -and $script:MapSel[$kind].path -eq $a.path)
+      $cb.Add_Checked({ param($s)
+        $k = $s.Tag.kind; $script:MapSel[$k] = $s.Tag.a
+        foreach ($o in $script:Checks) { if ($o -ne $s -and $o.Tag.kind -eq $k -and $o.IsChecked) { $o.IsChecked = $false } }
+        Play-Beep; & $paintPicks })
+      $cb.Add_Unchecked({ param($s) $k = $s.Tag.kind; if ($script:MapSel[$k] -and $script:MapSel[$k].path -eq $s.Tag.a.path) { $script:MapSel[$k] = $null }; & $paintPicks })
+      $script:Checks += $cb; [System.Windows.Controls.DockPanel]::SetDock($cb, 'Right'); [void]$dp.Children.Add($cb)
+    } else {
+      $ob = New-Object System.Windows.Controls.Button; $ob.Content = 'OPEN'; $ob.Style = $w.FindResource('Px'); $ob.FontSize = 12; $ob.Padding = '6,2'; $ob.Margin = '6,0,0,0'; $ob.Tag = [string]$a.path; $ob.VerticalAlignment = 'Center'
+      $ob.Add_Click({ param($s) Play-Beep; if (Test-Path ([string]$s.Tag)) { Start-Process explorer.exe -ArgumentList ('"' + [string]$s.Tag + '"') } })
+      [System.Windows.Controls.DockPanel]::SetDock($ob, 'Right'); [void]$dp.Children.Add($ob)
+    }
+    $sp = New-Object System.Windows.Controls.StackPanel
+    $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = [string]$a.name; $t1.FontSize = 15; $t1.Foreground = '#E6E9F0'; $t1.TextTrimming = 'CharacterEllipsis'
+    $l1 = New-Object System.Windows.Controls.StackPanel; $l1.Orientation = 'Horizontal'; [void]$l1.Children.Add($t1)
+    if ($script:NewNames[[string]$a.name]) { $nt = New-Object System.Windows.Controls.TextBlock; $nt.Text = '  NEW'; $nt.Foreground = '#55FF55'; $nt.FontSize = 12; $nt.VerticalAlignment = 'Center'; [void]$l1.Children.Add($nt) }
+    [void]$sp.Children.Add($l1)
+    $t2 = New-Object System.Windows.Controls.TextBlock; $t2.FontSize = 13; $t2.Foreground = '#8C95A8'
+    $lead = $(if ($kind -eq 'mine') { 'added' } else { 'downloaded' })
+    $t2.Text = "$lead $($a.when.ToString('MM/dd'))"
+    if ($kind -ne 'item') {
+      $up = & $vrcUploaded ([string]$a.path) $(if ($kind -eq 'world') { 'world' } else { 'avi' })
+      $vr = New-Object System.Windows.Controls.TextBlock; $vr.FontSize = 13; $vr.Text = $(if ($up) { '  ·  VRChat: uploaded' } else { '  ·  VRChat: not yet' }); $vr.Foreground = $(if ($up) { '#55FF55' } else { '#C9BE6A' })
+    }
+    $l2 = New-Object System.Windows.Controls.StackPanel; $l2.Orientation = 'Horizontal'; [void]$l2.Children.Add($t2); if ($kind -ne 'item') { [void]$l2.Children.Add($vr) }
+    [void]$sp.Children.Add($l2); [void]$dp.Children.Add($sp); $b.Child = $dp
+    $b.Opacity = 0; [void]$g.Browse.Children.Add($b); Fade-In $b
+  }
+  $tabSet = @{ waov = @(@('AVATARS', 'avi'), @('WORLDS', 'world'), @('ITEMS', 'item')); map = @(@('AVATARS', 'avi'), @('MAP', 'map'), @('ITEMS', 'item')) }
+  $paintPicks = {
+    $onMap = ($script:Mode3 -eq 'map'); $both = [bool]($script:MapSel.avi -and $script:MapSel.item)
+    $g.Sl1B.BorderBrush = $(if ($onMap -and $script:MapSel.avi) { '#55FF55' } else { 'Transparent' })
+    $g.Sl3B.BorderBrush = $(if ($onMap -and $script:MapSel.item) { '#55FF55' } else { 'Transparent' })
+    if (-not $both) { $script:MapOpened = $false }
+    $g.GoMap.IsEnabled = $both
+  }
+  $renderMapView = {
+    $a = $script:MapSel.avi; $it = $script:MapSel.item
+    $g.PickAvi.Text = $(if ($a) { "AVATAR  ·  $($a.name)  ·  $($a.when.ToString('MM/dd'))" } else { 'AVATAR  ·  tick one in AVATARS' })
+    $g.PickItem.Text = $(if ($it) { "ITEM  ·  $($it.name)  ·  $($it.when.ToString('MM/dd'))" } else { 'ITEM  ·  tick one in ITEMS' })
+    $g.PartPick.Items.Clear(); $script:Parts = @(Get-BodyParts); foreach ($p in $script:Parts) { [void]$g.PartPick.Items.Add($p.label) }
+    if ($it) { try { $bone = [string](Get-Content (Join-Path $it.path 'item.json') -Raw | ConvertFrom-Json).bone; for ($k = 0; $k -lt $script:Parts.Count; $k++) { if ($script:Parts[$k].role -eq $bone) { $g.PartPick.SelectedIndex = $k } } } catch { } }
+    $g.MapNote.Text = ''; & $paintPicks
+  }
+  $showSlider = {
+    param([int]$i)
+    $script:Slider3 = $i; $set = $tabSet[$script:Mode3]; $btns = @($g.Sl1, $g.Sl2, $g.Sl3)
+    for ($k = 0; $k -lt 3; $k++) { $btns[$k].Content = $set[$k][0]; $btns[$k].Background = $(if ($k -eq $i - 1) { '#FFFF55' } else { '#AAAAAA' }) }
+    $what = $set[$i - 1][1]
+    if ($what -eq 'map') { $g.BrowseScroll.Visibility = 'Collapsed'; $g.MapView.Visibility = 'Visible'; & $renderMapView; return }
+    $g.BrowseScroll.Visibility = 'Visible'; $g.MapView.Visibility = 'Collapsed'; $g.Browse.Children.Clear(); $script:Checks = @()
+    $list = @(& $listAssets $what)
+    if (-not $list.Count) {
+      $e = New-Object System.Windows.Controls.TextBlock; $e.FontSize = 13; $e.Foreground = '#8C95A8'; $e.TextWrapping = 'Wrap'
+      $e.Text = "No WAOV $($set[$i - 1][0].ToLower()) yet · DOWNLOAD ALL, then LOCAL SYNC"; [void]$g.Browse.Children.Add($e); return
+    }
+    foreach ($a in $list) { & $addTile3 $a $what ($script:Mode3 -eq 'map' -and $what -ne 'world') }
+  }
+  $showMode = {
+    param([string]$m)
+    $script:Mode3 = $m; $mine = ($m -eq 'mine')
+    $g.SlTabs.Visibility = $(if ($mine) { 'Collapsed' } else { 'Visible' }); $g.AddMine.Visibility = $(if ($mine) { 'Visible' } else { 'Collapsed' })
+    & $paintPicks
+    if ($mine) {
+      $g.BrowseScroll.Visibility = 'Visible'; $g.MapView.Visibility = 'Collapsed'; $g.Browse.Children.Clear(); $script:Checks = @()
+      $own = @(Get-AvatarChoices)
+      if (-not $own.Count) { $e = New-Object System.Windows.Controls.TextBlock; $e.Text = 'No avatars of your own yet · + ADD MY AVATAR'; $e.FontSize = 13; $e.Foreground = '#8C95A8'; [void]$g.Browse.Children.Add($e); return }
+      foreach ($o in $own) { $when = $(try { (Get-Item ([string]$o.path) -ErrorAction Stop).LastWriteTime } catch { Get-Date }); & $addTile3 ([pscustomobject]@{ name = $o.name; path = $o.path; when = $when }) 'mine' $false }
+      return
+    }
+    $start = 1
+    if ($m -eq 'map' -and $script:MapSel.avi -and $script:MapSel.item) { $start = 2 }
+    if ($m -eq 'waov' -and $script:NewTypes -and -not $script:NewTypes.avi) { if ($script:NewTypes.world) { $start = 2 } elseif ($script:NewTypes.item) { $start = 3 } }
+    & $showSlider $start
+  }
+  $g.Sl1.Add_Click({ Play-Beep; & $showSlider 1 }); $g.Sl2.Add_Click({ Play-Beep; & $showSlider 2 }); $g.Sl3.Add_Click({ Play-Beep; & $showSlider 3 })
+  $g.WaovBtn.Add_Click({ Play-Beep; $script:WaovPulse = $false; & $showMode 'waov'; $script:NewTypes = $null })
+  $g.MapGo.Add_Click({ Play-Beep; if ($script:MapSel.avi -and $script:MapSel.item) { $script:MapOpened = $true }; & $showMode 'map' })
+  $g.MyUp.Add_Click({ Play-Beep; & $showMode 'mine' })
+  $g.AddMine.Add_Click({
+    Play-Beep
+    $d = New-Object System.Windows.Forms.FolderBrowserDialog
+    $d.Description = 'Pick your avatar''s Unity project folder (the one with Assets and Packages inside)'
+    if ($d.ShowDialog() -eq 'OK') { Save-Avatar $d.SelectedPath; & $showMode 'mine' }
+  })
+  $g.GoMap.Add_Click({
+    Play-Beep
+    Write-Log 'WAOV-I97' "map GO: $($script:MapSel.avi.name) + $($script:MapSel.item.name) on $($g.PartPick.SelectedItem)"
+    $g.MapNote.Foreground = '#55FF55'; $g.MapNote.Text = 'ready · mapping comes next'
+  })
+  # pulses: WAOV blinks green while LOCAL SYNC has filed something new; MAP breathes soft yellow once 1 avatar + 1 item are ticked
+  $script:PulseT = 0.0; $script:WaovLit = $false; $script:MapLit = $false
+  $script:PulseTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:PulseTimer.Interval = [TimeSpan]::FromMilliseconds(60)
+  $script:PulseTimer.Add_Tick({
+    $script:PulseT += 0.06
+    if ($script:WaovPulse) { $script:WaovLit = $true; $g.WaovBtn.Background = $(if (([math]::Floor($script:PulseT / 0.6) % 2) -eq 0) { '#55FF55' } else { '#AAAAAA' }) }
+    elseif ($script:WaovLit) { $script:WaovLit = $false; $g.WaovBtn.Background = '#AAAAAA' }
+    if ($script:MapSel.avi -and $script:MapSel.item -and -not $script:MapOpened) {
+      $script:MapLit = $true; $k = (1 - [math]::Cos($script:PulseT * 2 * [math]::PI / 1.6)) / 2
+      $g.MapGo.Background = ('#{0:X2}{1:X2}{2:X2}' -f [int](0xAA + (0xE8 - 0xAA) * $k), [int](0xAA + (0xD8 - 0xAA) * $k), [int](0xAA + (0x70 - 0xAA) * $k))
+    } elseif ($script:MapLit) { $script:MapLit = $false; $g.MapGo.Background = '#AAAAAA' }
+  })
+  $script:PulseTimer.Start()
+
   $g.Upload.Add_Click({
     Play-Beep
     if (-not $script:UpArmed) {
@@ -1256,17 +1589,19 @@ function Show-Menu {
     $script:Acts = @(
       { Save-Snap $w $(if ($AutoGo) { 'menu-1-installing.png' } else { 'menu-1-checks.png' }) },
       { Save-Snap $w 'menu-1-done.png'; & $go 2; & $syncNow
-        if ($TestLink) { $g.LinkBox.Text = $TestLink; $g.Run.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } },
-      { $g.SeeAvi.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) },
+        if ($TestLink) { $g.LinkBox.Text = $TestLink; & $startFetch $TestLink $false '' } },
+      { $g.Sync.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) },
       { Save-Snap $w 'menu-2-downloads.png'; if ($g.Upload.IsEnabled) { $g.Upload.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } },
       { Save-Snap $w 'menu-2-uptile.png'; if ($script:HasMap) { & $go 3; if ($script:AviChoices.Count) { $g.AviList.SelectedIndex = 0 }; if ($script:ItemChoices.Count) { $g.ItemList.SelectedIndex = 0 } } else { & $go 4 } },
-      { if ($script:HasMap) { Save-Snap $w 'menu-3-map.png' }; & $go 4 },
+      { if ($script:HasMap) { Save-Snap $w 'menu-3-map.png'; $script:MapSel.avi = @(& $listAssets 'avi')[0]; $script:MapSel.item = @(& $listAssets 'item')[0]; & $showMode 'map' } },
+      { if ($script:HasMap) { Save-Snap $w 'menu-3-mapgo.png'; & $showMode 'mine' } },
+      { if ($script:HasMap) { Save-Snap $w 'menu-3-mine.png' }; & $go 4 },
       { Save-Snap $w 'menu-4-vrchat.png'; $script:snap.Stop(); $w.Close() }
     )
     $script:snap.Add_Tick({
       if ($script:snapStep -ge 1 -and $script:QTimer2 -and $script:QTimer2.IsEnabled) { return }                     # wait for the install queue
       if ($script:snapStep -ge 2 -and $script:FetchProc -and -not $script:FetchFinished) { return }                   # wait for the Drive run
-      if ($script:AviTimer -and $script:AviTimer.IsEnabled) { return }                                                 # wait for the avatar tiles
+      if (($script:AviTimer -and $script:AviTimer.IsEnabled) -or ($script:SyncTimer -and $script:SyncTimer.IsEnabled)) { return }                                                 # wait for the avatar tiles
       & $script:Acts[$script:snapStep]; $script:snapStep++
     })
     $script:snap.Start()
