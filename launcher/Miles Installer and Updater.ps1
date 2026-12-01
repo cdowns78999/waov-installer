@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.3'
+$KitVersion = '3.4'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -498,16 +498,16 @@ function Show-Menu {
                   TextOptions.TextRenderingMode="ClearType" TextOptions.TextFormattingMode="Ideal" TextElement.FontWeight="Normal">
             <Grid>
               <DockPanel x:Name="Slide2" Visibility="Collapsed">
-                <Button DockPanel.Dock="Top" x:Name="TwoDown" Content="DOWNLOAD 1/2" Style="{DynamicResource Px}" FontSize="16" Padding="0,8" Margin="0,0,0,8" IsEnabled="False"/>
+                <Button DockPanel.Dock="Top" x:Name="TwoDown" Visibility="Collapsed" Content="DOWNLOAD 1/2" Style="{DynamicResource Px}" FontSize="16" Padding="0,8" Margin="0,0,0,8" IsEnabled="False"/>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                  <Button DockPanel.Dock="Left" x:Name="Sync" Content="SYNC" Style="{DynamicResource Px}" FontSize="14" Padding="10,4" Margin="0,0,8,0"/>
+                  <Button DockPanel.Dock="Left" x:Name="Sync" Visibility="Collapsed" Content="SYNC" Style="{DynamicResource Px}" FontSize="14" Padding="10,4" Margin="0,0,8,0"/>
                   <TextBlock x:Name="AviNote" Text="WAOV avatars on Drive" FontSize="13" Foreground="#8C95A8" VerticalAlignment="Center" TextWrapping="Wrap"/>
                 </DockPanel>
                 <Button DockPanel.Dock="Top" x:Name="SeeAvi" Visibility="Collapsed"/>
                 <WrapPanel DockPanel.Dock="Top" x:Name="AviTiles" Visibility="Collapsed"/>
                 <TextBlock DockPanel.Dock="Top" x:Name="Links" Visibility="Collapsed"/>
                 <TextBlock DockPanel.Dock="Top" x:Name="PairCode" FontSize="15" FontWeight="Bold" Foreground="#FFFF55" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <DockPanel DockPanel.Dock="Top">
+                <DockPanel DockPanel.Dock="Top" Visibility="Collapsed">
                   <Button DockPanel.Dock="Right" x:Name="FindDrive" Content="FIND" Style="{DynamicResource Px}" FontSize="13" Width="52" Padding="0" Margin="6,0,0,0"/>
                   <Grid>
                     <TextBox x:Name="LinkBox" FontSize="15" Background="#0B1430" Foreground="#E6E9F0" BorderBrush="#2A6F80" BorderThickness="1" CaretBrush="#E6E9F0" Padding="4" VerticalContentAlignment="Center"/>
@@ -1080,19 +1080,43 @@ function Show-Menu {
     $g.Unpack.Visibility = 'Collapsed'; $g.PairCode.Text = "[v] $($it.name) unpacked into $dir"; $script:QItem = $null
     & $syncNow
   })
+  # 3.4 ONE LIBRARY: synced Drive rows and store rows share the same AVATARS / ITEMS / WORLDS groups (inside DriveList)
+  $groupPanel = {
+    param([string]$tp)
+    if (-not $script:DG) {
+      $script:DG = @{}
+      foreach ($pair in @(@('avi','AVATARS'), @('item','ITEMS'), @('world','WORLDS'))) {
+        $h = New-Object System.Windows.Controls.TextBlock; $h.Text = " $($pair[1]) "; $h.FontWeight = 'Bold'; $h.FontSize = 18; $h.Padding = '10,4'; $h.Foreground = '#000000'; $h.Background = '#FFFF55'
+        $h.HorizontalAlignment = 'Left'; $h.Margin = '0,12,0,6'; [void]$g.DriveList.Children.Add($h)
+        $p = New-Object System.Windows.Controls.StackPanel; [void]$g.DriveList.Children.Add($p); $script:DG[$pair[0]] = $p
+      }
+    }
+    if (-not $script:DG[$tp]) { $tp = 'avi' }
+    return $script:DG[$tp]
+  }
+  $typeOf = {
+    param([string]$name)
+    $n = $name.ToLower(); if ($script:CatalogNames[$n]) { return [string]$script:CatalogNames[$n] }
+    foreach ($nr in $script:Naming) { if ($name -match ('^' + [regex]::Escape([string]$nr.prefix) + '-')) { return [string]$nr.type } }
+    if ($n -match 'world') { return 'world' }; if ($n -match 'item') { return 'item' }
+    return 'avi'
+  }
+  $clearRows = {
+    param([string]$tag)
+    if ($script:DG) { foreach ($p in @($script:DG.Values)) { foreach ($c in @($p.Children)) { if ([string]$c.Tag -eq $tag -or ($tag -eq 'store' -and [string]$c.Tag -eq 'empty')) { $p.Children.Remove($c) } } } }
+  }
   # STORE LIST once paired (2026-11-14): Avatars / Items / Worlds, each row has DOWNLOAD that opens its Google Drive page
   $showCatalog = {
     if (-not (Test-Path $PairFile)) { $g.Catalog.Visibility = 'Collapsed'; return }
     try { $tok = (Get-Content $PairFile -Raw | ConvertFrom-Json).token
       $cr = Invoke-RestMethod -Method Post -Uri $PairApi -ContentType 'application/json' -Body (@{ op = 'widget.catalog'; token = $tok } | ConvertTo-Json) -TimeoutSec 10
     } catch { return }
-    $g.Catalog.Children.Clear()
+    & $clearRows 'store'
     $script:CatalogNames = @{}
     if ($cr.naming) { $script:Naming = @($cr.naming) }
     foreach ($tp in 'avi', 'item', 'world') { foreach ($r in @($cr.catalog.$tp)) { if ($r.name) { $script:CatalogNames[([string]$r.name).ToLower()] = $tp }; if ($r.code) { $script:CatalogNames[([string]$r.code).ToLower()] = $tp } } }
     foreach ($pair in @(@('avi','AVATARS'), @('item','ITEMS'), @('world','WORLDS'))) {
-      $h = New-Object System.Windows.Controls.TextBlock; $h.Text = " $($pair[1]) "; $h.FontWeight = 'Bold'; $h.Foreground = '#000000'; $h.Background = '#FFFF55'
-      $h.HorizontalAlignment = 'Left'; $h.Margin = '0,6,0,2'; [void]$g.Catalog.Children.Add($h)
+      $gp = & $groupPanel $pair[0]
       $rows = @($cr.catalog.($pair[0]))
       # 3.2: every group and every row has OPEN DOWNLOAD, even while its url has not loaded in yet
       $grpUrl = $(if ($AvatarsLink -match '^https://drive\.google\.com/') { $AvatarsLink } elseif ($DriveLink -match '^https://drive\.google\.com/') { $DriveLink } else { 'https://drive.google.com/drive/search?q=AVI-' })
@@ -1103,7 +1127,7 @@ function Show-Menu {
         $b.Add_Click({ param($sender) Play-Beep; Write-Log 'WAOV-I57' "store group download opened $($sender.Tag)"; Start-Process ([string]$sender.Tag) })
         [void]$line.Children.Add($b)
         $e = New-Object System.Windows.Controls.TextBlock; $e.Text = '  waiting for links'; $e.Foreground = '#AAAAAA'; $e.VerticalAlignment = 'Center'; [void]$line.Children.Add($e)
-        [void]$g.Catalog.Children.Add($line); continue
+        $line.Tag = 'empty'; if ($gp.Children.Count -eq 0) { [void]$gp.Children.Add($line) }; continue
       }
       foreach ($r in $rows) {
         $line = New-Object System.Windows.Controls.DockPanel; $line.Margin = '0,2,0,2'
@@ -1113,11 +1137,11 @@ function Show-Menu {
         [System.Windows.Controls.DockPanel]::SetDock($b, 'Right')
         $b.Add_Click({ param($sender) Play-Beep; Write-Log 'WAOV-I57' "store list download opened $($sender.Tag)"; Start-Process ([string]$sender.Tag) })
         [void]$line.Children.Add($b)
-        $t = New-Object System.Windows.Controls.TextBlock; $t.Text = "  $($r.name)   $($r.code)"; $t.Foreground = '#FFFFFF'; $t.VerticalAlignment = 'Center'; [void]$line.Children.Add($t)
-        [void]$g.Catalog.Children.Add($line)
+        $t = New-Object System.Windows.Controls.TextBlock; $t.Text = "  $($r.name)   $($r.code)"; $t.FontSize = 15; $t.Foreground = '#FFFFFF'; $t.VerticalAlignment = 'Center'; [void]$line.Children.Add($t)
+        $line.Tag = 'store'; [void]$gp.Children.Add($line)
       }
     }
-    $g.Catalog.Visibility = 'Visible'
+    $g.Catalog.Visibility = 'Collapsed'
     $g.SyncWhere.Text = "[v] store synced · $($cr.count) assets"
   }
   & $showCatalog
@@ -1327,18 +1351,20 @@ function Show-Menu {
   $syncNote = { param([string]$msg, [string]$color) $g.AviNote.Text = $msg; $g.AviNote.Foreground = $color }
   $addDriveRow = {
     param($r, [bool]$isNew, [bool]$fade)
-    $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,6'
+    $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,2,0,2'; $row.Tag = 'drive'
+    $gp = & $groupPanel (& $typeOf ([string]$r.name))
+    foreach ($c in @($gp.Children)) { if ([string]$c.Tag -eq 'empty') { $gp.Children.Remove($c) } }
     $dl = New-Object System.Windows.Controls.Button; $dl.Content = 'DOWNLOAD'; $dl.Style = $w.FindResource('Px'); $dl.FontSize = 12; $dl.Padding = '6,2'; $dl.Margin = '4,0,0,0'; $dl.Tag = $r
-    $op = New-Object System.Windows.Controls.Button; $op.Content = 'OPEN'; $op.Style = $w.FindResource('Px'); $op.FontSize = 12; $op.Padding = '6,2'; $op.Margin = '4,0,0,0'; $op.Tag = [string]$r.url
+    $op = New-Object System.Windows.Controls.Button; $op.Content = 'OPEN DOWNLOAD'; $op.Style = $w.FindResource('Px'); $op.Tag = [string]$r.url
     [System.Windows.Controls.DockPanel]::SetDock($dl, 'Right'); [System.Windows.Controls.DockPanel]::SetDock($op, 'Right')
     $op.Add_Click({ param($s) Play-Beep; if (& $isDriveFolder ([string]$s.Tag)) { Write-Log 'WAOV-I92' "sync row opened $($s.Tag)"; Start-Process ([string]$s.Tag) } })
     $dl.Add_Click({ param($s) Play-Beep; $x = $s.Tag; if (& $isDriveFolder ([string]$x.url)) { & $startFetch ([string]$x.url) $true ([string]$x.name) } })
-    [void]$row.Children.Add($dl); [void]$row.Children.Add($op)
+    [void]$row.Children.Add($op)
     $t = New-Object System.Windows.Controls.TextBlock; $t.FontSize = 15; $t.Foreground = '#E6E9F0'; $t.VerticalAlignment = 'Center'; $t.TextTrimming = 'CharacterEllipsis'
     $t.Text = [string]$r.name
     if ($isNew) { $nt = New-Object System.Windows.Controls.TextBlock; $nt.Text = ' NEW'; $nt.Foreground = '#55FF55'; $nt.FontSize = 12; $nt.VerticalAlignment = 'Center'; [System.Windows.Controls.DockPanel]::SetDock($nt, 'Right'); [void]$row.Children.Add($nt) }
     [void]$row.Children.Add($t)
-    if ($fade) { $row.Opacity = 0; [void]$g.DriveList.Children.Add($row); Fade-In $row } else { [void]$g.DriveList.Children.Add($row) }
+    if ($fade) { $row.Opacity = 0; [void]$gp.Children.Insert(0, $row); Fade-In $row } else { [void]$gp.Children.Insert(0, $row) }
   }
   $drawCache = {
     $g.DriveList.Children.Clear(); $rows = @(& $readCache)
