@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.1'
+$KitVersion = '3.2'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1079,15 +1079,25 @@ function Show-Menu {
       $h = New-Object System.Windows.Controls.TextBlock; $h.Text = " $($pair[1]) "; $h.FontWeight = 'Bold'; $h.Foreground = '#000000'; $h.Background = '#FFFF55'
       $h.HorizontalAlignment = 'Left'; $h.Margin = '0,6,0,2'; [void]$g.Catalog.Children.Add($h)
       $rows = @($cr.catalog.($pair[0]))
-      if (-not $rows.Count) { $e = New-Object System.Windows.Controls.TextBlock; $e.Text = '  nothing here yet'; $e.Foreground = '#AAAAAA'; [void]$g.Catalog.Children.Add($e); continue }
+      # 3.2: every group and every row has OPEN DOWNLOAD, even while its url has not loaded in yet
+      $grpUrl = $(if ($AvatarsLink -match '^https://drive\.google\.com/') { $AvatarsLink } elseif ($DriveLink -match '^https://drive\.google\.com/') { $DriveLink } else { 'https://drive.google.com/drive/search?q=AVI-' })
+      if (-not $rows.Count) {
+        $line = New-Object System.Windows.Controls.DockPanel; $line.Margin = '0,2,0,2'
+        $b = New-Object System.Windows.Controls.Button; $b.Content = 'OPEN DOWNLOAD'; $b.Style = $w.FindResource('Px'); $b.Tag = $grpUrl
+        [System.Windows.Controls.DockPanel]::SetDock($b, 'Right')
+        $b.Add_Click({ param($sender) Play-Beep; Write-Log 'WAOV-I57' "store group download opened $($sender.Tag)"; Start-Process ([string]$sender.Tag) })
+        [void]$line.Children.Add($b)
+        $e = New-Object System.Windows.Controls.TextBlock; $e.Text = '  waiting for links'; $e.Foreground = '#AAAAAA'; $e.VerticalAlignment = 'Center'; [void]$line.Children.Add($e)
+        [void]$g.Catalog.Children.Add($line); continue
+      }
       foreach ($r in $rows) {
         $line = New-Object System.Windows.Controls.DockPanel; $line.Margin = '0,2,0,2'
-        if ($r.page) {
-          $b = New-Object System.Windows.Controls.Button; $b.Content = 'DOWNLOAD'; $b.Style = $w.FindResource('Px'); $b.Tag = [string]$r.page
-          [System.Windows.Controls.DockPanel]::SetDock($b, 'Right')
-          $b.Add_Click({ param($sender) Play-Beep; Write-Log 'WAOV-I57' "store list download opened $($sender.Tag)"; Start-Process $sender.Tag })
-          [void]$line.Children.Add($b)
-        }
+        $q = $(if ($r.code) { [string]$r.code } else { [string]$r.name })
+        $u = $(if ($r.page) { [string]$r.page } elseif ($q) { 'https://drive.google.com/drive/search?q=' + [uri]::EscapeDataString($q) } else { $grpUrl })
+        $b = New-Object System.Windows.Controls.Button; $b.Content = 'OPEN DOWNLOAD'; $b.Style = $w.FindResource('Px'); $b.Tag = $u
+        [System.Windows.Controls.DockPanel]::SetDock($b, 'Right')
+        $b.Add_Click({ param($sender) Play-Beep; Write-Log 'WAOV-I57' "store list download opened $($sender.Tag)"; Start-Process ([string]$sender.Tag) })
+        [void]$line.Children.Add($b)
         $t = New-Object System.Windows.Controls.TextBlock; $t.Text = "  $($r.name)   $($r.code)"; $t.Foreground = '#FFFFFF'; $t.VerticalAlignment = 'Center'; [void]$line.Children.Add($t)
         [void]$g.Catalog.Children.Add($line)
       }
