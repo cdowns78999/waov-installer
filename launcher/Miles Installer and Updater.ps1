@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.5'
+$KitVersion = '3.6'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1115,7 +1115,8 @@ function Show-Menu {
     $script:CatalogNames = @{}
     if ($cr.naming) { $script:Naming = @($cr.naming) }
     foreach ($tp in 'avi', 'item', 'world') { foreach ($r in @($cr.catalog.$tp)) { if ($r.name) { $script:CatalogNames[([string]$r.name).ToLower()] = $tp }; if ($r.code) { $script:CatalogNames[([string]$r.code).ToLower()] = $tp } } }
-    foreach ($pair in @(@('avi','AVATARS'), @('item','ITEMS'), @('world','WORLDS'))) {
+    # 3.6: the library shows the Google Drive avatars folder ONLY; store rows are no longer drawn (store names still sort Drive rows into groups)
+    foreach ($pair in @()) {
       $gp = & $groupPanel $pair[0]
       $rows = @($cr.catalog.($pair[0]))
       # 3.2: every group and every row has OPEN DOWNLOAD, even while its url has not loaded in yet
