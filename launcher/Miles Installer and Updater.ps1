@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.8'
+$KitVersion = '3.9'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -485,12 +485,12 @@ function Show-Menu {
               </UniformGrid>
               <StackPanel x:Name="TilesBHidden" Visibility="Collapsed"><Button x:Name="MyUp" Content="MY UPLOADS"/></StackPanel>
               <!-- 2.9 UPLOAD page: PREPARE, SIGN IN, FINAL CHECK, SEE IT (old UPLOAD 1/2, HUB, MY AVATARS live hidden in Slide4) -->
-              <UniformGrid x:Name="TilesC" Rows="2" Columns="2" Visibility="Collapsed">
-                <Grid Margin="3"><Button x:Name="UpPrep" Content="PREPARE" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Pick what to upload" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/><TextBlock x:Name="UpPrepOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
-                <Grid Margin="3"><Button x:Name="UpSign" Content="SIGN IN" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="To VRChat, yourself" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/><TextBlock x:Name="UpSignOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
-                <Grid Margin="3"><Button x:Name="UpFinal" Content="FINAL CHECK" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Ready to build?" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/><TextBlock x:Name="UpFinalOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
-                <Grid Margin="3"><Button x:Name="UpSee" Content="SEE IT" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="On VRChat" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" IsHitTestVisible="False"/><TextBlock x:Name="UpSeeOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
-              </UniformGrid>
+              <StackPanel x:Name="TilesC" Visibility="Collapsed" VerticalAlignment="Center"><!-- 3.9 4 tile stairs: each step sits lower and further right -->
+                <Grid Margin="0,3,150,3" Height="58"><Button x:Name="UpPrep" Content="PREPARE" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Pick what to upload" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" IsHitTestVisible="False"/><TextBlock x:Name="UpPrepOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="50,3,100,3" Height="58"><Button x:Name="UpSign" Content="SIGN IN" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="To VRChat, yourself" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" IsHitTestVisible="False"/><TextBlock x:Name="UpSignOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="100,3,50,3" Height="58"><Button x:Name="UpFinal" Content="FINAL CHECK" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Ready to build?" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" IsHitTestVisible="False"/><TextBlock x:Name="UpFinalOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="150,3,0,3" Height="58"><Button x:Name="UpSee" Content="SEE IT" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="On VRChat" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" IsHitTestVisible="False"/><TextBlock x:Name="UpSeeOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
+              </StackPanel>
             </Grid>
           </Grid>
           <!-- 2.8 calmer right panel: navy fill, thin dim edge, smooth text, 3 sizes (16 heading, 15 body, 13 hint) -->
@@ -1899,7 +1899,7 @@ $anim.Interval = [TimeSpan]::FromMilliseconds(90)
 $anim.Add_Tick({
   # target progress follows the real steps; the bar eases toward it
   $target = [math]::Min(1.0, ($script:stepIx / $Steps.Count))
-  if ($script:progress -lt $target) { $script:progress = [math]::Min($target, $script:progress + 0.012) }
+  if ($script:progress -lt $target) { $script:progress = [math]::Min($target, $script:progress + 0.015) }
   $want = [int][math]::Floor($script:progress * $blockCount)
   $colors = '#FF5555','#FFFF55','#55FF55','#55FFFF','#5555FF','#FF55FF'
   while ($L.Blocks.Children.Count -lt $want) {
@@ -1915,13 +1915,13 @@ $anim.Add_Tick({
   if ($script:stepIx -ge $Steps.Count -and $script:progress -ge 1.0) {
     $anim.Stop()
     if ($SnapDir) { Save-Snap $lw 'loading.png' }
-    $done = New-Object System.Windows.Threading.DispatcherTimer; $done.Interval = [TimeSpan]::FromMilliseconds(700)
+    $done = New-Object System.Windows.Threading.DispatcherTimer; $done.Interval = [TimeSpan]::FromMilliseconds(560)
     $done.Add_Tick({ param($s, $e) $s.Stop(); $lw.Close() }); $done.Start()
   }
 })
 
 $work = New-Object System.Windows.Threading.DispatcherTimer
-$work.Interval = [TimeSpan]::FromMilliseconds(650)
+$work.Interval = [TimeSpan]::FromMilliseconds(520)
 $work.Add_Tick({
   if ($script:stepIx -ge $Steps.Count) { $work.Stop(); return }
   $st = $Steps[$script:stepIx]
@@ -1934,7 +1934,7 @@ $work.Add_Tick({
 $lw.Add_ContentRendered({
   # opens black, fades in over 2 seconds; nothing moves or plays until the fade is done
   Fade-In $L.Root
-  $startT = New-Object System.Windows.Threading.DispatcherTimer; $startT.Interval = [TimeSpan]::FromSeconds(2)
+  $startT = New-Object System.Windows.Threading.DispatcherTimer; $startT.Interval = [TimeSpan]::FromSeconds(1.6)
   $startT.Add_Tick({ param($s, $e) $s.Stop()
     # 3.8: the start music plays on the FIRST run only; after that it is off by default (SOUND button still turns it on)
     $musicFlag = Join-Path $AppRoot 'music-played.flag'
