@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.10'
+$KitVersion = '3.11'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1615,17 +1615,18 @@ function Show-Menu {
       [void]$col.Children.Add($h)
       $localNames = @{}; foreach ($a in $list) { $localNames[([string]$a.name).ToLower()] = $true }
       foreach ($v in $keptRows) {
-        if ($localNames[([string]$v.name).ToLower()]) { continue }   # already on this PC: the local tile below covers it
-        $kb = New-Object System.Windows.Controls.Border; $kb.Background = '#1F6B3A'; $kb.BorderBrush = '#2A6F80'; $kb.BorderThickness = [System.Windows.Thickness]1; $kb.Padding = '8,6,8,6'; $kb.Margin = '0,0,0,6'
+        # 3.11: a kept row is the DOWNLOAD row in miniature: name + OPEN DOWNLOAD on the green strip, nothing else
+        $kb = New-Object System.Windows.Controls.Border; $kb.Background = '#1F6B3A'; $kb.Padding = '6,2,2,2'; $kb.Margin = '0,0,0,3'
         $kd = New-Object System.Windows.Controls.DockPanel
-        $ko = New-Object System.Windows.Controls.Button; $ko.Content = 'OPEN DOWNLOAD'; $ko.Style = $w.FindResource('Px'); $ko.Tag = [string]$v.url; $ko.VerticalAlignment = 'Center'
+        $ko = New-Object System.Windows.Controls.Button; $ko.Content = 'OPEN DOWNLOAD'; $ko.Style = $w.FindResource('Px'); $ko.Tag = [string]$v.url; $ko.VerticalAlignment = 'Center'; $ko.FontSize = 11; $ko.Padding = '6,1'
         $ko.Add_Click({ param($s) Play-Beep; if (& $isDriveFolder ([string]$s.Tag)) { Start-Process ([string]$s.Tag) } })
         [System.Windows.Controls.DockPanel]::SetDock($ko, 'Right'); [void]$kd.Children.Add($ko)
-        $kt = New-Object System.Windows.Controls.TextBlock; $kt.Text = [string]$v.name; $kt.FontSize = 15; $kt.Foreground = '#E6E9F0'; $kt.VerticalAlignment = 'Center'; $kt.TextTrimming = 'CharacterEllipsis'
+        $kt = New-Object System.Windows.Controls.TextBlock; $kt.Text = [string]$v.name; $kt.FontSize = 12; $kt.Foreground = '#E6E9F0'; $kt.VerticalAlignment = 'Center'; $kt.TextTrimming = 'CharacterEllipsis'
         [void]$kd.Children.Add($kt); $kb.Child = $kd; [void]$col.Children.Add($kb)
       }
       if (-not $list.Count -and -not $keptRows.Count) { $e = New-Object System.Windows.Controls.TextBlock; $e.Text = 'none yet'; $e.FontSize = 13; $e.Foreground = '#8C95A8'; [void]$col.Children.Add($e) }
-      foreach ($a in $list) { & $addTile3 $a $cols[$k][1] $false $col }
+      $keptNames = @{}; foreach ($v in $keptRows) { $keptNames[([string]$v.name).ToLower()] = $true }
+      foreach ($a in $list) { if ($keptNames[([string]$a.name).ToLower()]) { continue }; & $addTile3 $a $cols[$k][1] $false $col }
       [System.Windows.Controls.Grid]::SetColumn($col, $k); [void]$grid.Children.Add($col)
     }
     [void]$g.Browse.Children.Add($grid)
