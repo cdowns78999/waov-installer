@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.0'
+$KitVersion = '3.1'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -231,11 +231,11 @@ function Step-ZipCopy {
   Write-Log 'WAOV-I08' "copied $src -> $target"
   return "copied $(Split-Path -Leaf $src) into $($Sub[$prefix])"
 }
-function New-Shortcut([string]$Path, [string]$Args) {
+function New-Shortcut([string]$Path, [string]$LinkArgs) {   # 3.1: $Args is a PowerShell automatic variable, it always arrived empty
   $ws = New-Object -ComObject WScript.Shell
   $s = $ws.CreateShortcut($Path)
   $s.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-  $s.Arguments = $Args
+  $s.Arguments = $LinkArgs
   $s.IconLocation = (Join-Path $AppRoot 'widget\current\waov.ico') + ',0'
   $s.WorkingDirectory = Join-Path $AppRoot 'widget\current'
   $s.Save()
