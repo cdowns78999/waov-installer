@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.6'
+$KitVersion = '3.7'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1096,6 +1096,7 @@ function Show-Menu {
   }
   $typeOf = {
     param([string]$name)
+    if ($name -match '^\s*WAOV-([AIW])\s*:') { $code = $Matches[1].ToUpper(); if ($code -eq 'I') { return 'item' }; if ($code -eq 'W') { return 'world' }; return 'avi' }   # 3.7: WAOV-A / WAOV-I / WAOV-W folder codes
     $n = $name.ToLower(); if ($script:CatalogNames[$n]) { return [string]$script:CatalogNames[$n] }
     foreach ($nr in $script:Naming) { if ($name -match ('^' + [regex]::Escape([string]$nr.prefix) + '-')) { return [string]$nr.type } }
     if ($n -match 'world') { return 'world' }; if ($n -match 'item') { return 'item' }
@@ -1354,11 +1355,12 @@ function Show-Menu {
   $KeptFile = Join-Path $AppRoot 'kept.json'
   $script:Kept = @{}; if (Test-Path $KeptFile) { try { $kj = Get-Content $KeptFile -Raw | ConvertFrom-Json; foreach ($p in $kj.PSObject.Properties) { $script:Kept[$p.Name] = [string]$p.Value } } catch { } }
   $saveKept = { try { New-Item -ItemType Directory -Path $AppRoot -Force | Out-Null; [pscustomobject]$script:Kept | ConvertTo-Json | Set-Content -Path $KeptFile -Encoding UTF8 } catch { } }
+  $plainTitle = { param([string]$n) return ($n -replace '^\s*WAOV-[AIW]\s*:\s*', '') }
   $keptNow = {
     param($r)
     if ($script:Kept[[string]$r.id]) { return $true }
     if ($null -eq $script:LocalNames) { $script:LocalNames = @{}; foreach ($d in @(Get-ChildItem $AssetsRoot -Directory -ErrorAction SilentlyContinue)) { foreach ($x in @(Get-ChildItem $d.FullName -Directory -ErrorAction SilentlyContinue)) { $script:LocalNames[$x.Name.ToLower()] = $true } } }
-    return [bool]$script:LocalNames[([string]$r.name).ToLower()]
+    return [bool]($script:LocalNames[([string]$r.name).ToLower()] -or $script:LocalNames[(& $plainTitle ([string]$r.name)).ToLower()])
   }
   $paintKeep = {
     param($row, $btn, [bool]$on)
@@ -1381,7 +1383,7 @@ function Show-Menu {
       & $startFetch ([string]$x.url) $false ([string]$x.name) })
     [void]$row.Children.Add($dl); [void]$row.Children.Add($op); & $paintKeep $row $dl (& $keptNow $r)
     $t = New-Object System.Windows.Controls.TextBlock; $t.FontSize = 15; $t.Foreground = '#E6E9F0'; $t.VerticalAlignment = 'Center'; $t.TextTrimming = 'CharacterEllipsis'
-    $t.Text = [string]$r.name
+    $t.Text = (& $plainTitle ([string]$r.name))
     if ($isNew) { $nt = New-Object System.Windows.Controls.TextBlock; $nt.Text = ' NEW'; $nt.Foreground = '#55FF55'; $nt.FontSize = 12; $nt.VerticalAlignment = 'Center'; [System.Windows.Controls.DockPanel]::SetDock($nt, 'Right'); [void]$row.Children.Add($nt) }
     [void]$row.Children.Add($t)
     if ($fade) { $row.Opacity = 0; [void]$gp.Children.Insert(0, $row); Fade-In $row } else { [void]$gp.Children.Insert(0, $row) }
