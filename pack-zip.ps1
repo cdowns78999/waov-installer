@@ -29,6 +29,8 @@ Compress-Archive -Path (Join-Path $AssetFolder '*') -DestinationPath (Join-Path 
 Copy-Item $exe $stage
 Copy-Item (Join-Path $K 'launcher') (Join-Path $stage 'launcher') -Recurse
 Remove-Item (Join-Path $stage 'launcher\contact-sheet.png') -ErrorAction SilentlyContinue
+Get-ChildItem (Join-Path $stage 'launcher') -Recurse -File | Where-Object { $_.Name -match '\.bak-|\.last-save$' } | Remove-Item -Force   # 2026-12-01: no backup copies in shipped zips
+Get-ChildItem (Join-Path $stage 'launcher') -Recurse -Directory -Filter '__pycache__' | Remove-Item -Recurse -Force
 Copy-Item (Join-Path $K 'backup') (Join-Path $stage 'backup') -Recurse
 # 2026-11-30: one-time red X uninstaller, tucked in its own folder (exe + icon only)
 New-Item -ItemType Directory -Path (Join-Path $stage 'uninstall') | Out-Null

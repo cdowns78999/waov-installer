@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.7'
+$KitVersion = '3.8'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1353,7 +1353,7 @@ function Show-Menu {
   $syncNote = { param([string]$msg, [string]$color) $g.AviNote.Text = $msg; $g.AviNote.Foreground = $color }
   # 3.5 KEEP: SYNC on a row saves it into your library; the row turns green and stays green (kept.json, or the asset is already on this PC)
   $KeptFile = Join-Path $AppRoot 'kept.json'
-  $script:Kept = @{}; if (Test-Path $KeptFile) { try { $kj = Get-Content $KeptFile -Raw | ConvertFrom-Json; foreach ($p in $kj.PSObject.Properties) { $script:Kept[$p.Name] = [string]$p.Value } } catch { } }
+  $script:Kept = @{}; if (Test-Path $KeptFile) { try { $kj = Get-Content $KeptFile -Raw | ConvertFrom-Json; foreach ($p in $kj.PSObject.Properties) { $script:Kept[$p.Name] = $p.Value } } catch { } }
   $saveKept = { try { New-Item -ItemType Directory -Path $AppRoot -Force | Out-Null; [pscustomobject]$script:Kept | ConvertTo-Json | Set-Content -Path $KeptFile -Encoding UTF8 } catch { } }
   $plainTitle = { param([string]$n) return ($n -replace '^\s*WAOV-[AIW]\s*:\s*', '') }
   $keptNow = {
@@ -1377,10 +1377,9 @@ function Show-Menu {
     $op.Add_Click({ param($s) Play-Beep; if (& $isDriveFolder ([string]$s.Tag)) { Write-Log 'WAOV-I92' "sync row opened $($s.Tag)"; Start-Process ([string]$s.Tag) } })
     $dl.Add_Click({ param($s) Play-Beep; $x = $s.Tag.r
       if (& $keptNow $x) { return }
-      if ($script:FetchProc -and -not $script:FetchProc.HasExited) { & $fetchFail 'A sync is already running, wait for it to finish' 'WAOV-E79'; return }
-      if (-not (& $isDriveFolder ([string]$x.url))) { return }
-      $script:KeepPending = @{ id = [string]$x.id; name = [string]$x.name; row = $s.Tag.row; btn = $s }; $s.Content = 'SYNCING'; $s.IsEnabled = $false
-      & $startFetch ([string]$x.url) $false ([string]$x.name) })
+      # 3.8: SYNC only moves the row (title + OPEN DOWNLOAD) into the LIBRARY station. No download runs here.
+      $script:Kept[[string]$x.id] = [pscustomobject]@{ name = (& $plainTitle ([string]$x.name)); url = [string]$x.url; type = (& $typeOf ([string]$x.name)); at = (Get-Date).ToString('s') }
+      & $saveKept; & $paintKeep $s.Tag.row $s $true; Write-Log 'WAOV-I93' "added to library: $($x.name)" })
     [void]$row.Children.Add($dl); [void]$row.Children.Add($op); & $paintKeep $row $dl (& $keptNow $r)
     $t = New-Object System.Windows.Controls.TextBlock; $t.FontSize = 15; $t.Foreground = '#E6E9F0'; $t.VerticalAlignment = 'Center'; $t.TextTrimming = 'CharacterEllipsis'
     $t.Text = (& $plainTitle ([string]$r.name))
@@ -1601,9 +1600,22 @@ function Show-Menu {
     for ($k = 0; $k -lt 3; $k++) {
       $col = New-Object System.Windows.Controls.StackPanel; $col.Margin = $(if ($k -eq 0) { '0,0,4,0' } elseif ($k -eq 2) { '4,0,0,0' } else { '4,0,4,0' })
       $list = @(& $listAssets $cols[$k][1])
-      $h = New-Object System.Windows.Controls.TextBlock; $h.Text = "$($cols[$k][0])  $($list.Count)"; $h.FontSize = 14; $h.FontWeight = 'Bold'; $h.Foreground = '#FFFF55'; $h.Margin = '0,0,0,6'
+      # 3.8: rows added with SYNC on the DOWNLOAD tab (kept.json) sit here with their OPEN DOWNLOAD button
+      $keptRows = @(foreach ($kv in @($script:Kept.GetEnumerator())) { $v = $kv.Value; if ($v -is [psobject] -and $v.url -and [string]$v.type -eq $cols[$k][1]) { $v } })
+      $h = New-Object System.Windows.Controls.TextBlock; $h.Text = "$($cols[$k][0])  $($list.Count + $keptRows.Count)"; $h.FontSize = 14; $h.FontWeight = 'Bold'; $h.Foreground = '#FFFF55'; $h.Margin = '0,0,0,6'
       [void]$col.Children.Add($h)
-      if (-not $list.Count) { $e = New-Object System.Windows.Controls.TextBlock; $e.Text = 'none yet'; $e.FontSize = 13; $e.Foreground = '#8C95A8'; [void]$col.Children.Add($e) }
+      $localNames = @{}; foreach ($a in $list) { $localNames[([string]$a.name).ToLower()] = $true }
+      foreach ($v in $keptRows) {
+        if ($localNames[([string]$v.name).ToLower()]) { continue }   # already on this PC: the local tile below covers it
+        $kb = New-Object System.Windows.Controls.Border; $kb.Background = '#1F6B3A'; $kb.BorderBrush = '#2A6F80'; $kb.BorderThickness = [System.Windows.Thickness]1; $kb.Padding = '8,6,8,6'; $kb.Margin = '0,0,0,6'
+        $kd = New-Object System.Windows.Controls.DockPanel
+        $ko = New-Object System.Windows.Controls.Button; $ko.Content = 'OPEN DOWNLOAD'; $ko.Style = $w.FindResource('Px'); $ko.Tag = [string]$v.url; $ko.VerticalAlignment = 'Center'
+        $ko.Add_Click({ param($s) Play-Beep; if (& $isDriveFolder ([string]$s.Tag)) { Start-Process ([string]$s.Tag) } })
+        [System.Windows.Controls.DockPanel]::SetDock($ko, 'Right'); [void]$kd.Children.Add($ko)
+        $kt = New-Object System.Windows.Controls.TextBlock; $kt.Text = [string]$v.name; $kt.FontSize = 15; $kt.Foreground = '#E6E9F0'; $kt.VerticalAlignment = 'Center'; $kt.TextTrimming = 'CharacterEllipsis'
+        [void]$kd.Children.Add($kt); $kb.Child = $kd; [void]$col.Children.Add($kb)
+      }
+      if (-not $list.Count -and -not $keptRows.Count) { $e = New-Object System.Windows.Controls.TextBlock; $e.Text = 'none yet'; $e.FontSize = 13; $e.Foreground = '#8C95A8'; [void]$col.Children.Add($e) }
       foreach ($a in $list) { & $addTile3 $a $cols[$k][1] $false $col }
       [System.Windows.Controls.Grid]::SetColumn($col, $k); [void]$grid.Children.Add($col)
     }
@@ -1924,7 +1936,12 @@ $lw.Add_ContentRendered({
   Fade-In $L.Root
   $startT = New-Object System.Windows.Threading.DispatcherTimer; $startT.Interval = [TimeSpan]::FromSeconds(2)
   $startT.Add_Tick({ param($s, $e) $s.Stop()
-    if (-not $script:Muted -and $script:Music -and -not $SnapDir) { try { $script:Music.PlayLooping() } catch { } }
+    # 3.8: the start music plays on the FIRST run only; after that it is off by default (SOUND button still turns it on)
+    $musicFlag = Join-Path $AppRoot 'music-played.flag'
+    if (-not $script:Muted -and $script:Music -and -not $SnapDir -and -not (Test-Path $musicFlag)) {
+      try { $script:Music.PlayLooping() } catch { }
+      try { New-Item -ItemType Directory -Path $AppRoot -Force | Out-Null; Set-Content -Path $musicFlag -Value (Get-Date).ToString('s') } catch { }
+    }
     $anim.Start(); $work.Start() })
   $startT.Start()
 })
