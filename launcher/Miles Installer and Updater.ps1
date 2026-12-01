@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.4'
+$KitVersion = '3.5'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1227,7 +1227,7 @@ function Show-Menu {
   if ($DriveLink -match '^https://drive\.google\.com/') { $g.LinkHint.Text = 'DOWNLOAD AVATARS opens our Drive folder. Pick your zips, paste the link here, press RUN.' }
   $script:FetchProc = $null; $script:FetchFinished = $false
   $setFetchBar = { param([double]$f) $wd = [math]::Max(0, $g.FetchBox.ActualWidth - 4); $g.FetchFill.Width = [math]::Max(0, [math]::Min(1, $f)) * $wd }
-  $fetchFail = { param([string]$msg, [string]$code) $g.FetchText.Text = "$msg ($code)"; $g.FetchText.Foreground = '#FF5555'; Write-Log $code $msg }
+  $fetchFail = { param([string]$msg, [string]$code) $g.FetchText.Text = "$msg ($code)"; $g.FetchText.Foreground = '#FF5555'; Write-Log $code $msg; if ($script:KeepPending) { & $paintKeep $script:KeepPending.row $script:KeepPending.btn $false; $script:KeepPending = $null } }
   # 2.8: the user's real Downloads folder (Windows known folder, can be moved), else %USERPROFILE%\Downloads
   $getDownloads = {
     try { $v = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction Stop).'{374DE290-123F-4565-9164-39C4925E467B}'
@@ -1349,17 +1349,36 @@ function Show-Menu {
   $isDriveFolder = { param([string]$u) [bool]($u -match '^https://drive\.google\.com/drive/folders/[A-Za-z0-9_-]+$') }
   $readCache = { if (Test-Path $SyncCache) { try { return @((Get-Content $SyncCache -Raw | ConvertFrom-Json).rows | Where-Object { $_.id }) } catch { } }; return @() }
   $syncNote = { param([string]$msg, [string]$color) $g.AviNote.Text = $msg; $g.AviNote.Foreground = $color }
+  # 3.5 KEEP: SYNC on a row saves it into your library; the row turns green and stays green (kept.json, or the asset is already on this PC)
+  $KeptFile = Join-Path $AppRoot 'kept.json'
+  $script:Kept = @{}; if (Test-Path $KeptFile) { try { $kj = Get-Content $KeptFile -Raw | ConvertFrom-Json; foreach ($p in $kj.PSObject.Properties) { $script:Kept[$p.Name] = [string]$p.Value } } catch { } }
+  $saveKept = { try { New-Item -ItemType Directory -Path $AppRoot -Force | Out-Null; [pscustomobject]$script:Kept | ConvertTo-Json | Set-Content -Path $KeptFile -Encoding UTF8 } catch { } }
+  $keptNow = {
+    param($r)
+    if ($script:Kept[[string]$r.id]) { return $true }
+    if ($null -eq $script:LocalNames) { $script:LocalNames = @{}; foreach ($d in @(Get-ChildItem $AssetsRoot -Directory -ErrorAction SilentlyContinue)) { foreach ($x in @(Get-ChildItem $d.FullName -Directory -ErrorAction SilentlyContinue)) { $script:LocalNames[$x.Name.ToLower()] = $true } } }
+    return [bool]$script:LocalNames[([string]$r.name).ToLower()]
+  }
+  $paintKeep = {
+    param($row, $btn, [bool]$on)
+    if ($on) { $row.Background = '#1F6B3A'; $btn.Content = 'KEPT'; $btn.IsEnabled = $false } else { $row.Background = '#2A2F3A'; $btn.Content = 'SYNC'; $btn.IsEnabled = $true }
+  }
   $addDriveRow = {
     param($r, [bool]$isNew, [bool]$fade)
     $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,2,0,2'; $row.Tag = 'drive'
     $gp = & $groupPanel (& $typeOf ([string]$r.name))
     foreach ($c in @($gp.Children)) { if ([string]$c.Tag -eq 'empty') { $gp.Children.Remove($c) } }
-    $dl = New-Object System.Windows.Controls.Button; $dl.Content = 'DOWNLOAD'; $dl.Style = $w.FindResource('Px'); $dl.FontSize = 12; $dl.Padding = '6,2'; $dl.Margin = '4,0,0,0'; $dl.Tag = $r
+    $dl = New-Object System.Windows.Controls.Button; $dl.Content = 'SYNC'; $dl.Style = $w.FindResource('Px'); $dl.Margin = '6,0,0,0'; $dl.Tag = @{ r = $r; row = $row }; $row.Background = '#2A2F3A'
     $op = New-Object System.Windows.Controls.Button; $op.Content = 'OPEN DOWNLOAD'; $op.Style = $w.FindResource('Px'); $op.Tag = [string]$r.url
     [System.Windows.Controls.DockPanel]::SetDock($dl, 'Right'); [System.Windows.Controls.DockPanel]::SetDock($op, 'Right')
     $op.Add_Click({ param($s) Play-Beep; if (& $isDriveFolder ([string]$s.Tag)) { Write-Log 'WAOV-I92' "sync row opened $($s.Tag)"; Start-Process ([string]$s.Tag) } })
-    $dl.Add_Click({ param($s) Play-Beep; $x = $s.Tag; if (& $isDriveFolder ([string]$x.url)) { & $startFetch ([string]$x.url) $true ([string]$x.name) } })
-    [void]$row.Children.Add($op)
+    $dl.Add_Click({ param($s) Play-Beep; $x = $s.Tag.r
+      if (& $keptNow $x) { return }
+      if ($script:FetchProc -and -not $script:FetchProc.HasExited) { & $fetchFail 'A sync is already running, wait for it to finish' 'WAOV-E79'; return }
+      if (-not (& $isDriveFolder ([string]$x.url))) { return }
+      $script:KeepPending = @{ id = [string]$x.id; name = [string]$x.name; row = $s.Tag.row; btn = $s }; $s.Content = 'SYNCING'; $s.IsEnabled = $false
+      & $startFetch ([string]$x.url) $false ([string]$x.name) })
+    [void]$row.Children.Add($dl); [void]$row.Children.Add($op); & $paintKeep $row $dl (& $keptNow $r)
     $t = New-Object System.Windows.Controls.TextBlock; $t.FontSize = 15; $t.Foreground = '#E6E9F0'; $t.VerticalAlignment = 'Center'; $t.TextTrimming = 'CharacterEllipsis'
     $t.Text = [string]$r.name
     if ($isNew) { $nt = New-Object System.Windows.Controls.TextBlock; $nt.Text = ' NEW'; $nt.Foreground = '#55FF55'; $nt.FontSize = 12; $nt.VerticalAlignment = 'Center'; [System.Windows.Controls.DockPanel]::SetDock($nt, 'Right'); [void]$row.Children.Add($nt) }
@@ -1367,7 +1386,7 @@ function Show-Menu {
     if ($fade) { $row.Opacity = 0; [void]$gp.Children.Insert(0, $row); Fade-In $row } else { [void]$gp.Children.Insert(0, $row) }
   }
   $drawCache = {
-    $g.DriveList.Children.Clear(); $rows = @(& $readCache)
+    & $clearRows 'drive'; $script:LocalNames = $null; $rows = @(& $readCache)
     foreach ($r in $rows) { & $addDriveRow $r $false $false }
     if ($rows.Count) { & $syncNote "$($rows.Count) avatars · saved list" '#8C95A8' }
   }
@@ -1380,7 +1399,7 @@ function Show-Menu {
     New-Item -ItemType Directory -Path $AppRoot -Force | Out-Null
     if (Test-Path $AviJson) { Remove-Item $AviJson -Force -ErrorAction SilentlyContinue }
     $script:SyncOld = @(& $readCache)
-    $g.Sync.IsEnabled = $false; $g.DriveList.Children.Clear(); & $syncNote 'syncing ...' '#FFFF55'
+    $g.Sync.IsEnabled = $false; & $clearRows 'drive'; $script:LocalNames = $null; & $syncNote 'syncing ...' '#FFFF55'
     $script:SyncProc = Start-Process -FilePath $py -ArgumentList @(('"' + $ListPy + '"'), ('"' + $AvatarsLink + '"'), '--out', ('"' + $AviJson + '"')) -PassThru -WindowStyle Hidden
     if ($script:SyncTimer) { $script:SyncTimer.Stop() }
     $script:SyncTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SyncTimer.Interval = [TimeSpan]::FromMilliseconds(400)
