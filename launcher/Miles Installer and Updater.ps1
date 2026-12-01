@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.2'
+$KitVersion = '3.3'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -583,7 +583,22 @@ function Show-Menu {
   if (-not $SnapDir) {
     $createdNew = $false
     $script:MenuMutex = New-Object System.Threading.Mutex($true, 'Local\WAOV-We-Are-One-Voice-Menu', [ref]$createdNew)
-    if (-not $createdNew) { Write-Log 'WAOV-I68' 'a menu is already open, not opening a second one'; return }
+    if (-not $createdNew) {
+      # 3.3: a click always opens a fresh widget. Close any older We Are One Voice widget copy, then take its place.
+      Write-Log 'WAOV-I68' 'a menu was already open, closing it and opening fresh'
+      $script:MenuMutex.Dispose()
+      Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match 'Miles Installer and Updater\.ps1' } |
+        ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch { } }
+      $got = $false
+      for ($i = 0; $i -lt 20 -and -not $got; $i++) {
+        Start-Sleep -Milliseconds 250
+        $script:MenuMutex = New-Object System.Threading.Mutex($false, 'Local\WAOV-We-Are-One-Voice-Menu')
+        try { $got = $script:MenuMutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $got = $true }
+        if (-not $got) { $script:MenuMutex.Dispose() }
+      }
+      if (-not $got) { Write-Log 'WAOV-E68' 'an older widget would not close'; return }
+    }
   }
   $w = New-Xaml $x
   $fromApp = ($Here -like (Join-Path $AppRoot '*'))
