@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.9'
+$KitVersion = '3.10'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -506,7 +506,7 @@ function Show-Menu {
                 <Button DockPanel.Dock="Top" x:Name="SeeAvi" Visibility="Collapsed"/>
                 <WrapPanel DockPanel.Dock="Top" x:Name="AviTiles" Visibility="Collapsed"/>
                 <TextBlock DockPanel.Dock="Top" x:Name="Links" Visibility="Collapsed"/>
-                <TextBlock DockPanel.Dock="Top" x:Name="PairCode" FontSize="15" FontWeight="Bold" Foreground="#FFFF55" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8"><Button DockPanel.Dock="Right" x:Name="SyncRows" Content="SYNC ALL" Style="{DynamicResource Px}" FontSize="14" Padding="10,4" Margin="6,0,0,0" VerticalAlignment="Center"/><TextBlock x:Name="PairCode" FontSize="15" FontWeight="Bold" Foreground="#FFFF55" TextWrapping="Wrap" VerticalAlignment="Center"/></DockPanel>
                 <DockPanel DockPanel.Dock="Top" Visibility="Collapsed">
                   <Button DockPanel.Dock="Right" x:Name="FindDrive" Content="FIND" Style="{DynamicResource Px}" FontSize="13" Width="52" Padding="0" Margin="6,0,0,0"/>
                   <Grid>
@@ -605,7 +605,7 @@ function Show-Menu {
   $w.Title = "We Are One Voice v$KitVersion" + $(if ($fromApp) { '' } else { ' (repo copy)' })
   $w.Resources.MergedDictionaries.Add((New-Xaml $Styles))
   try { $w.Icon = Img 'waov.ico' } catch { }
-  $g = @{}; foreach ($n in 'Root','DriveAuto','SyncAll','SyncDot','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','CopyBadge','CopyBadgeText','FindDrive','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','SeeAvi','AviNote','AviTiles','Slide4Text','OpenHub','OpenVrc','LocalSync','MyUp','WaovBtn','MapGo','Sl1','Sl2','Sl3','Sl1B','Sl2B','Sl3B','SlTabs','AddMine','Browse','MapView','PickAvi','PickItem','GoMap','MapNote','LinkPh','DriveList','LocalList','OpenDl','BrowseScroll','UpPrep','UpSign','UpFinal','UpSee','UpPrepOk','UpSignOk','UpFinalOk','UpSeeOk','UpHead','UpTabs','U1','U2','U3','UpBody') { $g[$n] = $w.FindName($n) }
+  $g = @{}; foreach ($n in 'Root','DriveAuto','SyncAll','SyncDot','Cursor','Dot1','Dot2','Dot3','Dot4','Mute','Next','Back','Recheck','Slide1','Slide2','Slide3','Slide4','Sync','SyncRows','Download','Pair','PairCode','Get','Unpack','Catalog','Flash','SyncWhere','SyncList','Stamp','StampNote','MapOwn','AviList','ItemList','MapRows','Approve','MapSteps','PartPick','UCheck','Rows1','Rows1b','CopyBadge','CopyBadgeText','FindDrive','TwoDown','Links','UpCheck','Build','TabA','TabB','TabC','TilesA','TilesB','TilesC','TileBInfo','Go','GoText','BarBox','BarFill','Run','LinkBox','LinkHint','FetchBox','FetchFill','FetchText','ResultBox','FeatureImg','ResultText','Upload','UpTile','UpGo','SeeAvi','AviNote','AviTiles','Slide4Text','OpenHub','OpenVrc','LocalSync','MyUp','WaovBtn','MapGo','Sl1','Sl2','Sl3','Sl1B','Sl2B','Sl3B','SlTabs','AddMine','Browse','MapView','PickAvi','PickItem','GoMap','MapNote','LinkPh','DriveList','LocalList','OpenDl','BrowseScroll','UpPrep','UpSign','UpFinal','UpSee','UpPrepOk','UpSignOk','UpFinalOk','UpSeeOk','UpHead','UpTabs','U1','U2','U3','UpBody') { $g[$n] = $w.FindName($n) }
   if (-not $script:HasMap) { $g.Dot3.Visibility = 'Collapsed' }
   $g.Stamp.Text = "v$KitVersion"
   if ($script:UpdateNote -and $script:UpdateNote -ne 'offline') { $g.Stamp.Foreground = '#FFFF55'; $g.StampNote.Text = 'UPDATE AVAILABLE: ' + $script:UpdateNote }
@@ -1387,6 +1387,15 @@ function Show-Menu {
     [void]$row.Children.Add($t)
     if ($fade) { $row.Opacity = 0; [void]$gp.Children.Insert(0, $row); Fade-In $row } else { [void]$gp.Children.Insert(0, $row) }
   }
+  # 3.10 SYNC ALL: presses SYNC on every Drive row that is not kept yet
+  $g.SyncRows.Add_Click({
+    Play-Beep; $n = 0
+    if ($script:DG) { foreach ($gp in @($script:DG.Values)) { foreach ($row in @($gp.Children)) {
+      if ([string]$row.Tag -ne 'drive') { continue }
+      foreach ($c in @($row.Children)) { if ($c -is [System.Windows.Controls.Button] -and [string]$c.Content -eq 'SYNC' -and $c.IsEnabled) { $c.RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))); $n++ } }
+    } } }
+    Write-Log 'WAOV-I94' "sync all rows: $n"
+  })
   $drawCache = {
     & $clearRows 'drive'; $script:LocalNames = $null; $rows = @(& $readCache)
     foreach ($r in $rows) { & $addDriveRow $r $false $false }
