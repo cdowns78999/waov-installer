@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.29'
+$KitVersion = '3.30'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -100,7 +100,7 @@ $Tools = @(
   @{ Key = 'Python'; Label = 'Python 3.12 + gdown'; Winget = 'Python.Python.3.12'; Page = 'https://www.python.org/downloads/'; Ok = 'WAOV-I15'; Bad = 'WAOV-E15' }
 )
 # 2.0: installs.json ships INSIDE the signed kit and may only pick from this allow-list of winget ids (WAOV-E16 when refused)
-$AllowedIds = @('VRChat.CreatorCompanion', 'Unity.UnityHub', 'BlenderFoundation.Blender', 'Python.Python.3.12')
+$AllowedIds = @('VRChat.CreatorCompanion', 'Unity.UnityHub', 'BlenderFoundation.Blender', 'Python.Python.3.12', 'Microsoft.DotNet.SDK.8')   # 3.30: .NET 8 is only the helper for vpm (SDK project GET)
 $mf = Join-Path $Launcher 'installs.json'
 if (Test-Path $mf) {
   try {
@@ -660,8 +660,16 @@ function Show-Menu {
       if ($info[1]) { $h.Text = 'ready'; $h.Foreground = '#55FF55' } else { $h.Text = $info[2]; $h.Foreground = '#FFFF55' }
       [System.Windows.Controls.DockPanel]::SetDock($m, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($l, 'Left'); [System.Windows.Controls.DockPanel]::SetDock($h, 'Right')
       [void]$r.Children.Add($m); [void]$r.Children.Add($l)
+      if ($info[0] -eq 'VRChat Avatar SDK' -and -not $info[1]) {
+        # 3.30: one click makes an avatar project with the VRChat SDK (vpm), WEB opens the VCC page if that failed
+        $sb = New-Object System.Windows.Controls.Button; $sb.Style = $w.FindResource('Px'); $sb.Width = 40; $sb.Height = 32; $sb.Padding = '0'; $sb.FontSize = 14
+        $sb.Content = $(if ($script:SdkWeb) { 'WEB' } else { 'GET' }); $sb.IsEnabled = -not ($script:SdkTimer -and $script:SdkTimer.IsEnabled)
+        $sb.Add_Click({ param($x) Play-Beep; if ([string]$x.Content -eq 'WEB') { Start-Process 'https://vrchat.com/download/vcc' } else { $x.IsEnabled = $false; & $sdkFix } })
+        [System.Windows.Controls.DockPanel]::SetDock($sb, 'Right'); [void]$r.Children.Add($sb)
+      } else {
       $slot = New-Object System.Windows.Controls.Border; $slot.Width = 40
       [System.Windows.Controls.DockPanel]::SetDock($slot, 'Right'); [void]$r.Children.Add($slot)
+      }
       [void]$r.Children.Add($h); [void]$g.Rows1b.Children.Add($r)
     }
     $miss = @($Tools | Where-Object { -not $script:ToolState[$_.Key] }).Count
@@ -735,6 +743,37 @@ function Show-Menu {
       }
     })
     $script:QTimer2.Start()
+  }
+  # ---------- 3.30 SDK GET: .NET 8 (winget) -> vpm (dotnet tool) -> vpm new Avatar project, each step hidden, checked every 1 s ----------
+  $script:SdkWeb = $false
+  $sdkFix = {
+    if ($script:SdkTimer -and $script:SdkTimer.IsEnabled) { return }
+    $script:SdkStep = 0; $script:SdkProc = $null; $script:SdkT0 = Get-Date
+    $script:SdkTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SdkTimer.Interval = [TimeSpan]::FromSeconds(1)
+    $script:SdkTimer.Add_Tick({ try {
+      $vpm = Join-Path $env:USERPROFILE '.dotnet\tools\vpm.exe'
+      $dotnet = $(if (Get-Command dotnet -ErrorAction SilentlyContinue) { 'dotnet' } elseif (Test-Path "$env:ProgramFiles\dotnet\dotnet.exe") { "$env:ProgramFiles\dotnet\dotnet.exe" } else { $null })
+      $projRoot = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WAOV projects'
+      $secs = [int]((Get-Date) - $script:SdkT0).TotalSeconds
+      if ($script:SdkProc -and -not $script:SdkProc.HasExited) { & $setBar ([math]::Min(0.95, ($script:SdkStep + [math]::Min(0.9, $secs / 120)) / 4)) ("SDK project {0} of 4: {1} ... {2} s" -f ($script:SdkStep + 1), $script:SdkLabel, $secs); return }
+      $script:SdkProc = $null
+      $run = { param([string]$f, [string[]]$a, [string]$lab) $script:SdkLabel = $lab; $script:SdkT0 = Get-Date; Write-Log 'WAOV-I19' "sdk: $lab"
+        if ($DryRun) { $f = 'cmd.exe'; $a = @('/c', 'timeout /t 2 >nul') }
+        $script:SdkProc = Start-Process -FilePath $f -ArgumentList $a -PassThru -WindowStyle Hidden }
+      $fail = { param([string]$why) $script:SdkTimer.Stop(); $script:SdkWeb = $true; & $render1; Write-Log 'WAOV-E19' "sdk project: $why"; & $setBar 1 "SDK project could not be made ($why). WEB opens the VCC page. (WAOV-E19)" }
+      switch ($script:SdkStep) {
+        0 { $script:SdkStep = 1; if (-not $dotnet -and -not (Test-Path $vpm)) { if (-not (Get-Command winget -ErrorAction SilentlyContinue) -and -not $DryRun) { & $fail 'winget is missing'; return }; & $run 'winget' @('install', '--id', 'Microsoft.DotNet.SDK.8', '--exact', '--silent', '--accept-package-agreements', '--accept-source-agreements') 'installing .NET 8' } }
+        1 { $script:SdkStep = 2; if (-not (Test-Path $vpm)) { if (-not $dotnet -and -not $DryRun) { & $fail '.NET 8 did not install'; return }; & $run $(if ($dotnet) { $dotnet } else { 'dotnet' }) @('tool', 'install', '--global', 'vrchat.vpm.cli') 'installing vpm' } }
+        2 { $script:SdkStep = 3; if (-not (Test-Path $vpm) -and -not $DryRun) { & $fail 'vpm did not install'; return }; & $run $vpm @('install', 'templates') 'getting the VRChat templates' }
+        3 { $script:SdkStep = 4; New-Item -ItemType Directory -Path $projRoot -Force | Out-Null
+            if (Test-Path (Join-Path $projRoot 'WAOV Avatar Project')) { Write-Log 'WAOV-I19' 'sdk: WAOV Avatar Project already there, not overwritten' }
+            else { & $run $vpm @('new', '"WAOV Avatar Project"', 'Avatar', '-p', ('"' + $projRoot + '"')) 'making WAOV Avatar Project (about 1 minute)' } }
+        4 { $script:SdkTimer.Stop()
+            if ($DryRun -or (Test-SdkProject)) { $script:SdkWeb = $false; Write-Log 'WAOV-I17' 'VRChat Avatar SDK project made by the GET click'; & $render1; & $setBar 1 '[v] VRChat Avatar SDK project ready' }
+            else { & $fail 'the new project did not show in VCC' } }
+      }
+    } catch { Write-Log 'WAOV-E19' "sdk tick: $($_.Exception.Message)" } })
+    $script:SdkTimer.Start()
   }
   $installTool = {
     param($btn)
@@ -959,7 +998,9 @@ function Show-Menu {
   $g.Go.Add_Click({
     Play-Beep
     $keys = @($Tools | Where-Object { -not $script:ToolState[$_.Key] } | ForEach-Object { $_.Key })
-    if ($keys.Count) { & $runQueue $keys } else { $script:Skip1 = $true; & $go 2 }
+    if ($keys.Count) { & $runQueue $keys }
+    elseif (-not (Test-SdkProject) -and $script:ToolState['Unity']) { & $sdkFix }   # 3.30: GO also makes the SDK project
+    else { $script:Skip1 = $true; & $go 2 }
   })
   # SYNC also CATCHES (2026-11-14): after a Google Drive download the script has a break (the browser saves the zip).
   # SYNC looks in Downloads for zips named like our assets (AVI-/ITE-/WOR- codes, or a store name from the list)

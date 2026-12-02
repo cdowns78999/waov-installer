@@ -72,7 +72,7 @@ def drive_ids(link):
     return None, None
 
 
-def download(link, tmp):
+def download(link, tmp, assets=None):
     try:
         import gdown
     except Exception:
@@ -82,6 +82,40 @@ def download(link, tmp):
         fail('WAOV-E81', 'That does not look like a Drive file or folder link')
     got = []
     try:
+        if kind == 'folder' and assets:
+            # 3.30: list first, download only the zips not unpacked yet, one by one
+            write_status(stage='download', pct=0.05, line='reading the Drive folder ...')
+            listed = None
+            try:
+                listed = gdown.download_folder(id=ident, output=os.devnull, quiet=True, use_cookies=False, skip_download=True)
+            except Exception:
+                listed = None
+            if listed:
+                todo, here = [], []
+                for f in listed:
+                    fn = os.path.basename(str(getattr(f, 'path', '') or ''))
+                    base = re.sub(r'\s*\(\d+\)$', '', os.path.splitext(fn)[0])
+                    mm = NAME_RE.match(base)
+                    if not fn.lower().endswith('.zip') or not mm:
+                        continue
+                    if os.path.exists(os.path.join(assets, FOLDERS[mm.group(1)], base, 'unpacked.json')):
+                        here.append(os.path.join(tmp, '_here', base + '.zip'))   # name only, file_asset sees it is unpacked
+                    else:
+                        todo.append((f.id, fn))
+                for i, (fid, fn) in enumerate(todo):
+                    write_status(stage='download', pct=0.08 + 0.2 * i / len(todo),
+                                 line='downloading %d of %d · %s (%d already here)' % (i + 1, len(todo), fn, len(here)))
+                    d = os.path.join(tmp, 'dl%d' % i)
+                    os.makedirs(d, exist_ok=True)
+                    gdown.download(id=fid, output=os.path.join(d, fn), quiet=True, use_cookies=False)
+                zips = []
+                for root, _dirs, files in os.walk(tmp):
+                    for fn in files:
+                        if fn.lower().endswith('.zip'):
+                            zips.append(os.path.join(root, fn))
+                if not zips and not here:
+                    fail('WAOV-E83', 'No zip files came down from that link')
+                return sorted(zips) + sorted(here)
         if kind == 'folder':
             write_status(stage='download', pct=0.08, line='reading the Drive folder ...')
             kw = dict(id=ident, output=tmp, quiet=True, use_cookies=False)
@@ -267,7 +301,7 @@ def main():
         fail('WAOV-E75', 'That is not a Google Drive link')
     tmp = tempfile.mkdtemp(prefix='waov-fetch-')
     try:
-        zips = download(a.link, tmp)
+        zips = download(a.link, tmp, None if a.bundle else a.assets)
         if a.bundle:
             bundle(zips, a.out or os.path.join(os.path.expanduser('~'), 'Downloads'), a.label)
             return
