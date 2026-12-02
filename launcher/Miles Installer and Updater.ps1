@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.34'
+$KitVersion = '3.35'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1891,6 +1891,49 @@ function Show-Menu {
   $script:SignPct = 0; $script:SignStage = @{}; $script:SignT0 = $null; $script:SignFront = $false; $script:SignTimer = $null
   $signStages = @(@('helper', 10, 'helper placed in the project'), @('proc', 25, 'Unity started'), @('win', 50, 'Unity window up'), @('ready', 75, 'project loaded, helper awake'), @('panel', 90, 'VRChat SDK login open'), @('signed', 100, 'signed in'))
   # 3.18: fluid motion. The bar eases toward the real stage and creeps (never past the next stage) so it never looks stuck.
+  # ---------- 3.35 TIMINGS: last 3 real durations per long wait, so the % and "about N min left" match this PC ----------
+  $timFile = Join-Path $env:LOCALAPPDATA 'WAOV\timings.json'
+  $timDefault = @{ 'unity-ready' = 540; 'signin' = 120 }
+  $timEst = {
+    param([string]$key)
+    try { $tj = Get-Content $timFile -Raw | ConvertFrom-Json; $v = @($tj.$key | Where-Object { $_ -gt 0 }); if ($v.Count) { return [int](($v | Measure-Object -Average).Average) } } catch { }
+    return [int]$timDefault[$key]
+  }
+  $timAdd = {
+    param([string]$key, [int]$secs)
+    try { $h = @{}; if (Test-Path $timFile) { $tj = Get-Content $timFile -Raw | ConvertFrom-Json; foreach ($pp in $tj.PSObject.Properties) { $h[$pp.Name] = @($pp.Value) } }
+      $h[$key] = @(@($h[$key]) + $secs | Where-Object { $_ } | Select-Object -Last 3); $h | ConvertTo-Json | Set-Content $timFile -Encoding UTF8; Write-Log 'WAOV-I83' "timing $key = $secs s" } catch { }
+  }
+  $timLeft = {
+    param([int]$el, [int]$est)
+    if ($el -ge $est) { return 'taking longer than usual' }
+    $l = $est - $el; if ($l -ge 90) { return "about $([math]::Ceiling($l / 60)) min left" } else { return "about $l s left" }
+  }
+  # ---------- 3.35 COME BACK: one pop-up with an X; OK brings the widget back to the front ----------
+  $comeBack = {
+    param([string]$title, [string]$line)
+    try { if ($script:ComeBackWin) { $script:ComeBackWin.Close() } } catch { }
+    $cw = New-Object System.Windows.Window; $cw.WindowStyle = 'None'; $cw.ResizeMode = 'NoResize'; $cw.Topmost = $true; $cw.ShowInTaskbar = $true
+    $cw.Width = 440; $cw.SizeToContent = 'Height'; $cw.WindowStartupLocation = 'CenterScreen'; $cw.Title = 'We Are One Voice'; $cw.Background = '#0000AA'
+    $bd = New-Object System.Windows.Controls.Border; $bd.BorderBrush = '#55FFFF'; $bd.BorderThickness = 4; $bd.Padding = '18,10,18,16'; $bd.Background = '#0000AA'
+    $sp = New-Object System.Windows.Controls.StackPanel
+    $x = New-Object System.Windows.Controls.Button; $x.Content = 'X'; $x.Style = $w.FindResource('Px'); $x.FontSize = 14; $x.Padding = '8,2'; $x.HorizontalAlignment = 'Right'
+    $x.Add_Click({ Play-Beep; try { $script:ComeBackWin.Close() } catch { } }); [void]$sp.Children.Add($x)
+    $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = $title; $t1.FontSize = 22; $t1.FontWeight = 'Bold'; $t1.Foreground = '#FFFF55'; $t1.TextWrapping = 'Wrap'; $t1.Margin = '0,4,0,6'; [void]$sp.Children.Add($t1)
+    $t2 = New-Object System.Windows.Controls.TextBlock; $t2.Text = $line; $t2.FontSize = 15; $t2.Foreground = '#FFFFFF'; $t2.TextWrapping = 'Wrap'; $t2.Margin = '0,0,0,12'; [void]$sp.Children.Add($t2)
+    $ok = New-Object System.Windows.Controls.Button; $ok.Content = 'OK · BACK TO THE WIDGET'; $ok.Style = $w.FindResource('Px'); $ok.FontSize = 16; $ok.Padding = '0,8'; $ok.Background = '#FFFF55'
+    $ok.Add_Click({ Play-Beep
+      try { if ($w.WindowState -eq 'Minimized') { $w.WindowState = 'Normal' }; [void]$w.Activate(); $w.Topmost = $true; $w.Topmost = $false; & $go 4; $script:ComeBackOk = $true } catch { }
+      try { $script:ComeBackWin.Close() } catch { } })
+    [void]$sp.Children.Add($ok); $bd.Child = $sp; $cw.Content = $bd
+    $script:ComeBackWin = $cw; $script:ComeBackOk = $false
+    $cw.Add_Closed({ $script:ComeBackWin = $null })
+    $cw.Show(); [void]$cw.Activate(); Play-Beep
+    $script:CbFlash = 0
+    $ft = New-Object System.Windows.Threading.DispatcherTimer; $ft.Interval = [TimeSpan]::FromMilliseconds(300)
+    $ft.Add_Tick({ param($sd) $script:CbFlash++; try { $script:ComeBackWin.Content.BorderBrush = $(if ($script:CbFlash % 2) { '#FFFF55' } else { '#55FFFF' }) } catch { }; if ($script:CbFlash -ge 6) { $sd.Stop() } }); $ft.Start()
+    Write-Log 'WAOV-I84' "come back pop-up: $title"
+  }
   $signPaint = {
     if (-not $script:SignBar -or -not $script:SignRowT) { return }
     $next = 100; foreach ($st in $signStages) { if (-not $script:SignStage[$st[0]]) { $next = $st[1]; break } }
@@ -2041,6 +2084,7 @@ function Show-Menu {
       $script:UpDone[2] = $true; & $upPaint; $script:SignName = [string]$st.name
       $script:SignBtn.Content = $(if ($script:SignName) { "[v] SIGNED IN as $($script:SignName)" } else { '[v] SIGNED IN' }); $script:SignBtn.Background = '#1F6B3A'; $script:SignBtn.Foreground = '#E6E9F0'
       Write-Log 'WAOV-I78' "sign in: signed in as $($script:SignName)"
+      if ($script:SignT0) { $sWait = [int]((Get-Date) - $script:SignT0).TotalSeconds; & $timAdd 'signin' $sWait; if ($sWait -ge 60) { & $comeBack 'You are signed in to VRChat' 'Come back to the widget and press QUICK BUILD.' } }
       try { [void]$w.Activate(); $w.Topmost = $true; $w.Topmost = $false } catch { }
       if ($script:QbBtn) { $script:QbBtn.Background = '#FFFF55'; $script:QbBtn.Foreground = '#0B1430' }; if ($script:QbHint) { $script:QbHint.Text = 'Signed in. Press QUICK BUILD.' }
       $c = & $upBtn 'CONTINUE'; $c.Add_Click({ Play-Beep; & $upShow 3 })
@@ -2223,7 +2267,7 @@ function Show-Menu {
       Write-Log 'WAOV-E82' "quick build: id check 2 failed, pick $($script:SendPick.name) locked $($script:LockedCode)"; return
     }
     & $signNote "[v] ID CHECK 2 · sending $($script:SendPick.name) to Unity" '#55FF55'
-    $waov = Join-Path $env:LOCALAPPDATA 'WAOV'; $script:QbId = [string](Get-Date).Ticks; $script:QbStage = 'sent'; $script:QbT0 = Get-Date
+    $waov = Join-Path $env:LOCALAPPDATA 'WAOV'; $script:QbId = [string](Get-Date).Ticks; $script:QbStage = 'sent'; $script:QbT0 = Get-Date; $script:QbWrongSeen = ''
     Remove-Item (Join-Path $waov 'unity-build.json') -Force -ErrorAction SilentlyContinue
     @{ id = $script:QbId; cmd = 'build-ready'; name = [string]$script:SendPick.name; project = [string]$waovProj; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'unity-cmd.json') -Encoding UTF8
     $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'QUICK BUILD ...'
@@ -2236,9 +2280,11 @@ function Show-Menu {
   $qbTick = {
     $qs = [int]((Get-Date) - $script:QbT0).TotalSeconds
     if ($script:QbLine) {
-      $pc = switch ($script:QbStage) { 'sent' { [math]::Min(45, 10 + $qs) } 'slow' { [math]::Min(55, 45 + [int]($qs / 10)) } 'ready' { [math]::Min(95, 70 + [int]($qs / 20)) } default { 100 } }
+      $qbEst = & $timEst 'unity-ready'
+      $pc = switch ($script:QbStage) { 'sent' { [math]::Min(95, 5 + [int](90 * $qs / [math]::Max(1, $qbEst))) } 'slow' { [math]::Min(95, 5 + [int](90 * $qs / [math]::Max(1, $qbEst))) } 'ready' { [math]::Min(95, 70 + [int]($qs / 20)) } default { 100 } }
       $ph = & $unityPhase
       $what = switch ($script:QbStage) { 'sent' { $(if ($ph) { "Unity is $ph ($qs s)" } else { "waiting for Unity to answer ($qs s)" }) } 'slow' { "Unity still busy ($qs s)" } 'ready' { "waiting for your Build & Publish ($qs s)" } default { 'done' } }
+      if ($script:QbStage -in @('sent', 'slow')) { $what = "$what · $(& $timLeft $qs $qbEst)" }
       $script:QbLine.Text = "$pc% · $what"
     }
     $pr = & $signUnity $script:SignProj; if ($pr) { & $signWin; if ([Waov.WinFront2]::IsIconic($pr.MainWindowHandle)) { [void][Waov.WinFront2]::ShowWindow($pr.MainWindowHandle, 4) } }
@@ -2251,12 +2297,17 @@ function Show-Menu {
       $nr = & $upBtn 'NEW RUN'; $nr.Add_Click({ Play-Beep; & $showNewRun }); return
     }
     if ($b -and $b.ok -and -not $b.uploaded -and $script:QbStage -in @('sent', 'slow') -and [string]$b.avatar -ne [string]$script:SendPick.name) {
-      $script:QbTimer.Stop(); $script:QbBtn.IsEnabled = $true; $script:QbBtn.Content = 'QUICK BUILD'
-      & $signNote "[X] ID CHECK 3 · Unity selected '$($b.avatar)', you picked '$($script:SendPick.name)'. Do NOT publish. Press QUICK BUILD again." '#FF5555'
-      Write-Log 'WAOV-E82' "quick build: id check 3 failed, unity $($b.avatar) pick $($script:SendPick.name)"; return
+      # 3.35: another Unity (an older helper) answered. Do not stop: wait for the WAOV project's own answer.
+      if ($script:QbWrongSeen -ne [string]$b.at) { $script:QbWrongSeen = [string]$b.at
+        & $signNote "ID CHECK 3 · another Unity answered ('$($b.avatar)'), not yours. Waiting for $($script:SendPick.name) ..." '#C9BE6A'
+        Write-Log 'WAOV-I82' "quick build: ignored answer from another Unity ($($b.avatar))" }
+      return
     }
     if ($b -and $b.ok -and -not $b.uploaded -and $script:QbStage -in @('sent', 'slow')) {
       & $signNote "[v] ID CHECK 3 · Unity has $($b.avatar) selected, the one you picked" '#55FF55'
+      $qWait = [int]((Get-Date) - $script:QbT0).TotalSeconds; & $timAdd 'unity-ready' $qWait
+      $cbName = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$b.avatar })
+      if ($qWait -ge 60) { & $comeBack "$cbName is ready in Unity" 'Come back and click Build & Publish in Unity. The widget waits and catches the upload.' }
       $script:QbStage = 'ready'; $script:UpDone[3] = $true; & $upPaint
       $dn = $(if ($script:SendPick -and $script:SendPick.display) { [string]$script:SendPick.display } else { [string]$b.avatar })
       & $signNote "[v] $dn loaded in Unity · $($b.msg) · VRChat SDK open" '#55FF55'
@@ -2274,6 +2325,8 @@ function Show-Menu {
       $script:QbBtn.Content = '[v] UPLOADED'; $script:QbBtn.Background = '#1F6B3A'; $script:QbBtn.Foreground = '#E6E9F0'
       $o = & $upBtn 'SEE IT ON VRCHAT'; $o.Tag = $url; $o.Add_Click({ param($s) Play-Beep; & $openChrome ([string]$s.Tag) })
       Write-Log 'WAOV-I82' "quick build: uploaded $($b.avtr)"
+      $upName = $(if ($script:SendPick -and $script:SendPick.display) { [string]$script:SendPick.display } else { [string]$b.avatar })
+      if (((Get-Date) - $script:QbT0).TotalSeconds -ge 60) { & $comeBack "$upName is live on VRChat" 'Come back to see it and start a NEW RUN.' }
       & $setRunDone $true "[v] Last run: $($b.avatar) uploaded · $($b.avtr)"
       $nr = & $upBtn 'NEW RUN'; $nr.Add_Click({ Play-Beep; & $showNewRun })
       try { [void]$w.Activate(); $w.Topmost = $true; $w.Topmost = $false } catch { }
