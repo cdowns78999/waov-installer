@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.38'
+$KitVersion = '3.39'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1938,7 +1938,7 @@ function Show-Menu {
   $script:PrepDone = $false
   $prepStart = {
     if (-not $script:SendPick -or -not $script:LockedCode) { return }
-    $script:PrepDone = $false; $script:PrepId = 'P' + [string](Get-Date).Ticks; $script:PrepT0 = Get-Date; $script:PrepWrongSeen = ''
+    $script:PrepDone = $false; $script:PrepPhase = ''; $script:PrepId = 'P' + [string](Get-Date).Ticks; $script:PrepT0 = Get-Date; $script:PrepWrongSeen = ''
     @{ id = $script:PrepId; cmd = 'prepare'; name = [string]$script:SendPick.name; display = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$script:SendPick.name }); project = [string]$waovProj; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $env:LOCALAPPDATA 'WAOV\unity-cmd.json') -Encoding UTF8
     Write-Log 'WAOV-I80' "prep: prepare $($script:SendPick.name) sent at Unity start"
     if (-not $script:PrepTimer) { $script:PrepTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:PrepTimer.Interval = [TimeSpan]::FromSeconds(2); $script:PrepTimer.Add_Tick({ try { & $prepTick } catch { Write-Log 'WAOV-E81' "prep tick: $($_.Exception.Message)" } }) }
@@ -1956,15 +1956,45 @@ function Show-Menu {
   $prepTick = {
     $bf = Join-Path $env:LOCALAPPDATA 'WAOV\unity-build.json'; $b = $null
     if (Test-Path $bf) { try { $b = Get-Content $bf -Raw | ConvertFrom-Json; if ([string]$b.id -ne $script:PrepId) { $b = $null } } catch { $b = $null } }
-    if ($b -and $b.ok -and [string]$b.avatar -ne [string]$script:SendPick.name) {
+    if ($b -and $b.ok -and -not $script:PrepPhase -and [string]$b.avatar -ne [string]$script:SendPick.name) {
       if ($script:PrepWrongSeen -ne [string]$b.at) { $script:PrepWrongSeen = [string]$b.at; & $signNote "ID CHECK 3 · another Unity answered ('$($b.avatar)'), waiting for yours ..." '#C9BE6A' }; $b = $null
     }
-    if ($b -and -not $b.ok) { $script:PrepTimer.Stop(); & $signNote "[X] prepare: $($b.msg)" '#FF5555'; Write-Log 'WAOV-E82' "prep: $($b.msg)"; if ($script:QbBtn) { $script:QbBtn.IsEnabled = $true; $script:QbBtn.Content = 'QUICK BUILD (try again)' }; return }
+    if ($b -and -not $b.ok -and -not $script:PrepPhase) { $script:PrepTimer.Stop(); & $signNote "[X] prepare: $($b.msg)" '#FF5555'; Write-Log 'WAOV-E82' "prep: $($b.msg)"; if ($script:QbBtn) { $script:QbBtn.IsEnabled = $true; $script:QbBtn.Content = 'QUICK BUILD (try again)' }; return }
+    # 3.39 REVIEW: after prepare, open the SDK panel, press every Auto Fix, then read the review list (errors block QUICK BUILD)
+    if ($script:PrepPhase -in @('fix-wait', 'alerts-wait') -and (Get-Date) -ge $script:PrepAt) {
+      $cmdN = $(if ($script:PrepPhase -eq 'fix-wait') { 'autofix' } else { 'alerts' }); $script:PrepPhase = $(if ($cmdN -eq 'autofix') { 'fix' } else { 'alerts' })
+      $script:PrepId = $cmdN.Substring(0, 1).ToUpper() + [string](Get-Date).Ticks
+      @{ id = $script:PrepId; cmd = $cmdN; name = [string]$script:SendPick.name; project = [string]$waovProj } | ConvertTo-Json | Set-Content (Join-Path $env:LOCALAPPDATA 'WAOV\unity-cmd.json') -Encoding UTF8
+      return
+    }
+    if ($script:PrepPhase -in @('fix-wait', 'alerts-wait')) { return }
+    if ($b -and $script:PrepPhase -eq 'fix') {
+      if ([string]$b.id -eq $script:PrepId) {
+        if (-not $b.ok) { $script:PrepTimer.Stop(); & $signNote "[X] SDK auto fix: $($b.msg)" '#FF5555'; return }
+        & $signNote "[v] SDK auto fix · $($b.msg)" '#55FF55'; $script:PrepPhase = 'alerts-wait'; $script:PrepAt = (Get-Date).AddSeconds(8)
+      }
+      return
+    }
+    if ($b -and $script:PrepPhase -eq 'alerts') {
+      $script:PrepTimer.Stop(); $script:PrepPhase = ''
+      $parts = @(([string]$b.msg -split ';;') | Where-Object { $_ -match '^\s*[EWI]\|' })
+      $errs = @($parts | Where-Object { $_ -match '^\s*E\|' }); $warns = @($parts | Where-Object { $_ -match '^\s*W\|' })
+      try { $b.msg | Set-Content (Join-Path $env:LOCALAPPDATA 'WAOV\unity-alerts.txt') -Encoding UTF8 } catch { }
+      if ($errs.Count) { foreach ($e in $errs) { & $signNote ("[X] SDK review: " + (($e -split '\|', 3)[2]).Trim()) '#FF5555' }; Write-Log 'WAOV-E82' "review: $($errs.Count) errors left"; if ($script:QbBtn) { $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'FIX THE RED REVIEW ITEMS FIRST' }; return }
+      & $signNote "[v] SDK review · 0 errors$(if ($warns.Count) { " · $($warns.Count) warning(s), fine to publish" })" '#55FF55'; Write-Log 'WAOV-I81' "review: 0 errors, $($warns.Count) warnings"
+      $script:PrepDone = $true; & $prepPaint
+      $dn = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$script:SendPick.name })
+      if ([int]((Get-Date) - $script:PrepT0).TotalSeconds -ge 60) { & $comeBack "$dn is ready in Unity" $(if ($script:UpDone[2]) { 'Review is clean. Come back and press QUICK BUILD.' } else { 'Review is clean. Finish the VRChat sign in, then QUICK BUILD.' }) }
+      return
+    }
     if ($b -and $b.ok) {
       $script:PrepTimer.Stop(); $script:PrepDone = $true
       $pWait = [int]((Get-Date) - $script:PrepT0).TotalSeconds; & $timAdd 'unity-ready' $pWait
       $dn = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$b.avatar })
       & $signNote "[v] ID CHECK 4 · $dn ($($b.avatar)) prepared in Unity · $($b.msg)" '#55FF55'; Write-Log 'WAOV-I81' "prep: $($b.avatar) prepared in $pWait s ($($b.msg))"
+      # 3.39: not ready yet: run the SDK review first (auto fix, then read the list). QUICK BUILD unlocks at 0 errors.
+      $script:PrepDone = $false; $script:PrepPhase = 'fix-wait'; $script:PrepAt = (Get-Date).AddSeconds(10)
+      $script:PrepTimer.Start(); return
       if ($script:QbHint) { $script:QbHint.Text = $(if ($script:UpDone[2]) { 'Signed in and your avatar is ready. Press QUICK BUILD.' } else { 'Your avatar is ready. Finish the VRChat sign in, then QUICK BUILD.' }) }
       & $prepPaint
       if ($pWait -ge 60) { & $comeBack "$dn is ready in Unity" $(if ($script:UpDone[2]) { 'Come back and press QUICK BUILD.' } else { 'Finish the VRChat sign in, then press QUICK BUILD in the widget.' }) }

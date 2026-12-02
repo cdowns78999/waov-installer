@@ -1,4 +1,4 @@
-// WAOV helper (widget 3.37). Dropped into Assets\Editor by the We Are One Voice widget.
+// WAOV helper (widget 3.39). Dropped into Assets\Editor by the We Are One Voice widget.
 // SIGN IN: only while %LOCALAPPDATA%\WAOV\signin-request.json exists, opens VRChat SDK > Show Control Panel
 // and reports signed in yes/no + display name (unity-status.json).
 // QUICK BUILD: on a "build-ready" command (unity-cmd.json) it selects the avatar in the open scene,
@@ -68,6 +68,9 @@ public static class WAOVHelper
                 fillName = Field(j, "display");
                 if (cmd == "build-ready") BuildReady(id, Field(j, "name"), false);
                 else if (cmd == "prepare") BuildReady(id, Field(j, "name"), true);
+                else if (cmd == "alerts") DumpAlerts(id);
+                else if (cmd == "autofix") AutoFix(id);
+                else if (cmd == "bones") Bones(id, Field(j, "name"));
             }
         }
         WatchUpload();
@@ -83,7 +86,7 @@ public static class WAOVHelper
         if (want == "") { Answer(id, false, "no avatar code was sent", "", "", false); return; }
         string folder = "Assets/WAOV/" + want;
         string scene = folder + "/WAOV_" + want + ".unity";
-        bool prepared = false; string sizeNote = "";
+        bool prepared = false; string sizeNote = ""; string rigNote = "";
         AssetDatabase.Refresh();
         if (!AssetDatabase.IsValidFolder(folder)) { Answer(id, false, want + " is not in this project (LOCK & PREPARE copies it)", "", "", false); return; }
         if (!File.Exists(scene))
@@ -94,6 +97,7 @@ public static class WAOVHelper
             if (fbx == null) { Answer(id, false, "no .fbx model found for " + want, "", "", false); return; }
             ModelImporter mi = AssetImporter.GetAtPath(fbx) as ModelImporter;
             if (mi != null && mi.animationType != ModelImporterAnimationType.Human) { mi.animationType = ModelImporterAnimationType.Human; mi.SaveAndReimport(); }
+            if (mi != null) rigNote = MapRigByName(mi, fbx);
             UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.DefaultGameObjects, UnityEditor.SceneManagement.NewSceneMode.Single);
             GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
             GameObject av = (GameObject)PrefabUtility.InstantiatePrefab(model);
@@ -122,8 +126,8 @@ public static class WAOVHelper
         // 3.36 ID CHECK 4: the SDK builder lists the avatars of the open scene; this scene must hold ONLY the pick
         if (found.Length != 1) { Answer(id, false, "ID CHECK 4: the scene has " + found.Length + " avatars, expected only " + want, go.name, "", false); return; }
         if (sizeNote == "") sizeNote = "height " + Height(go).ToString("0.##") + " m";
-        string fill = FillNameThumb(want, fillName == "" ? want : fillName);
-        if (prepOnly) { Selection.activeGameObject = go; try { if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected(); } catch { } Answer(id, true, "prepared WAOV_" + want + ", " + sizeNote + ", only avatar in its scene, " + fill, go.name, "", false); return; }
+        string fill = FillNameThumb(want, fillName == "" ? want : fillName); if (rigNote != "") fill = rigNote + ", " + fill;
+        if (prepOnly) { Selection.activeGameObject = go; try { EditorApplication.ExecuteMenuItem("VRChat SDK/Show Control Panel"); } catch { } try { if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected(); } catch { } Answer(id, true, "prepared WAOV_" + want + ", " + sizeNote + ", only avatar in its scene, " + fill, go.name, "", false); return; }
         Selection.activeGameObject = go;
         EditorGUIUtility.PingObject(go);
         try { if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected(); } catch { }   // 3.36: zoom the view onto the picked avatar
@@ -176,6 +180,106 @@ public static class WAOVHelper
         }
         catch (Exception e) { return "name/thumbnail fill failed: " + e.Message; }
         return (nameOk ? "name set '" + display + "'" : "name NOT set") + ", " + (thumbOk ? "thumbnail set" : "thumbnail NOT set");
+    }
+
+    // 3.39: read the SDK builder's own review list (errors, warnings, infos) so the widget can show and log it
+    static void DumpAlerts(string id)
+    {
+        var sb = new System.Text.StringBuilder(); int nErr = 0;
+        try
+        {
+            Type pt = FindType("VRCSdkControlPanel");
+            UnityEngine.Object[] wins = pt == null ? new UnityEngine.Object[0] : Resources.FindObjectsOfTypeAll(pt);
+            if (wins.Length == 0) { Answer(id, false, "the VRChat SDK panel is not open", "", "", false); return; }
+            foreach (string kind in new[] { "GUIErrors", "GUIWarnings", "GUIInfos" })
+            {
+                FieldInfo f = pt.GetField(kind, BindingFlags.NonPublic | BindingFlags.Instance);
+                System.Collections.IDictionary d = f == null ? null : f.GetValue(wins[0]) as System.Collections.IDictionary;
+                if (d == null) continue;
+                foreach (System.Collections.IEnumerable list in d.Values)
+                    foreach (object issue in list)
+                    {
+                        Type it = issue.GetType();
+                        string text = it.GetField("issueText").GetValue(issue) as string;
+                        bool fix = it.GetField("fixThisIssue").GetValue(issue) != null;
+                        if (kind == "GUIErrors") nErr++;
+                        sb.Append(kind.Substring(3, 1) + "|" + (fix ? "autofix" : "manual") + "|" + Safe(text).Replace("\n", " ").Replace("\r", " ") + ";;");
+                    }
+            }
+        }
+        catch (Exception e) { Answer(id, false, "alerts read failed: " + e.Message, "", "", false); return; }
+        Answer(id, nErr == 0, "alerts " + nErr + " errors;; " + sb.ToString(), "", "", false);
+    }
+
+    // 3.39: press every SDK "Auto Fix" (errors + infos) for the open avatar, like clicking each Auto Fix button. Never Build & Publish.
+    static void AutoFix(string id)
+    {
+        int n = 0;
+        try
+        {
+            Type pt = FindType("VRCSdkControlPanel");
+            UnityEngine.Object[] wins = pt == null ? new UnityEngine.Object[0] : Resources.FindObjectsOfTypeAll(pt);
+            if (wins.Length == 0) { Answer(id, false, "the VRChat SDK panel is not open", "", "", false); return; }
+            var todo = new System.Collections.Generic.List<Action>();
+            foreach (string kind in new[] { "GUIErrors", "GUIWarnings", "GUIInfos" })
+            {
+                FieldInfo f = pt.GetField(kind, BindingFlags.NonPublic | BindingFlags.Instance);
+                System.Collections.IDictionary d = f == null ? null : f.GetValue(wins[0]) as System.Collections.IDictionary;
+                if (d == null) continue;
+                foreach (System.Collections.IEnumerable list in d.Values)
+                    foreach (object issue in list) { Action a = issue.GetType().GetField("fixThisIssue").GetValue(issue) as Action; if (a != null) todo.Add(a); }
+            }
+            foreach (Action a in todo) { try { a(); n++; } catch { } }
+            AssetDatabase.SaveAssets();
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+        }
+        catch (Exception e) { Answer(id, false, "autofix failed: " + e.Message, "", "", false); return; }
+        Answer(id, true, "autofix ran " + n + " fixes", "", "", false);
+    }
+
+    // 3.39: list the rig: humanoid map for torso/arms + every bone name under the avatar, for diagnosing shoulders
+    static void Bones(string id, string want)
+    {
+        GameObject go = GameObject.Find(want);
+        if (go == null) { Answer(id, false, "no " + want + " in the open scene", "", "", false); return; }
+        var sb = new System.Text.StringBuilder();
+        Animator an = go.GetComponent<Animator>();
+        sb.Append("isHuman=" + (an != null && an.isHuman) + ";; ");
+        if (an != null && an.isHuman)
+            foreach (HumanBodyBones hb in new[] { HumanBodyBones.Hips, HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest, HumanBodyBones.Neck, HumanBodyBones.LeftShoulder, HumanBodyBones.LeftUpperArm, HumanBodyBones.RightShoulder, HumanBodyBones.RightUpperArm })
+            { Transform t = an.GetBoneTransform(hb); sb.Append(hb + "=" + (t ? t.name + "(parent " + (t.parent ? t.parent.name : "-") + ")" : "NONE") + ";; "); }
+        sb.Append("ALL: ");
+        foreach (Transform t in go.GetComponentsInChildren<Transform>(true)) sb.Append(t.name + ">" + (t.parent ? t.parent.name : "") + ", ");
+        Answer(id, true, sb.ToString(), go.name, "", false);
+    }
+
+    // 3.39: WAOV rigs name their bones exactly like Unity's HumanBodyBones (LeftShoulder, UpperChest ...).
+    // Unity's auto guess can skip bones (Bee Guy: shoulders) or fail (Lydia: not humanoid). Map every bone by its exact name.
+    static string MapRigByName(ModelImporter mi, string fbx)
+    {
+        try
+        {
+            GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+            var byName = new System.Collections.Generic.Dictionary<string, Transform>();
+            foreach (Transform t in model.GetComponentsInChildren<Transform>(true)) if (!byName.ContainsKey(t.name)) byName[t.name] = t;
+            var human = new System.Collections.Generic.List<HumanBone>();
+            foreach (HumanBodyBones hb in Enum.GetValues(typeof(HumanBodyBones)))
+            {
+                if (hb == HumanBodyBones.LastBone) continue;
+                string key = hb.ToString();
+                if (!byName.ContainsKey(key)) continue;
+                HumanBone b = new HumanBone(); b.boneName = key; b.humanName = HumanTrait.BoneName[(int)hb]; b.limit.useDefaultValues = true; human.Add(b);
+            }
+            if (!human.Any(b => b.boneName == "Hips")) return "rig: no Hips bone by name, kept Unity's guess";
+            var skel = new System.Collections.Generic.List<SkeletonBone>();
+            foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
+            { SkeletonBone sb = new SkeletonBone(); sb.name = t.name; sb.position = t.localPosition; sb.rotation = t.localRotation; sb.scale = t.localScale; skel.Add(sb); }
+            HumanDescription hd = mi.humanDescription; hd.human = human.ToArray(); hd.skeleton = skel.ToArray();
+            mi.humanDescription = hd; mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel; mi.SaveAndReimport();
+            bool shoulders = human.Any(b => b.boneName == "LeftShoulder") && human.Any(b => b.boneName == "RightShoulder");
+            return "rig mapped by name (" + human.Count + " bones" + (shoulders ? ", shoulders" : ", NO shoulders") + ")";
+        }
+        catch (Exception e) { return "rig map failed: " + e.Message; }
     }
 
     static float Height(GameObject go)
