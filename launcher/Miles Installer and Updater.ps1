@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.42'
+$KitVersion = '3.43'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -2019,6 +2019,8 @@ function Show-Menu {
           foreach ($ru in @($script:RevRules)) { if ($ru.match -and $tx -like ('*' + [string]$ru.match + '*') -and @('autofix', 'reselect', 'rebuild', 'info') -contains [string]$ru.action) { $hit = $ru; break } }
           if ($hit) { $tag = "known: $($hit.action), $($hit.note)"; if ($f[0] -eq 'E') { $script:RevActs += [string]$hit.action } } else { $tag = 'UNKNOWN: send to Chad'; if ($script:RevUnknown -notcontains $tx) { $script:RevUnknown += $tx } }
           Add-Content $script:RevTxt ("  {0} [{1}] {2}   <{3}>" -f $f[0], $f[1], $tx, $tag) }
+        # 3.43 EARLY: a red item whose rule says "rebuild" is acted on from the FIRST read: the round-1 re-select becomes a rebuild
+        if ($script:RevRound -eq 0 -and $script:RevActs -contains 'rebuild') { $script:RevQ = @($script:RevQ | ForEach-Object { if ($_ -eq 'prepare') { 'rebuild' } else { $_ } }); Add-Content $script:RevTxt '  -> review rule: rebuild runs now (before the first Auto Fix)' }
         & $signNote "[>] SDK review $($script:RevTag): $($errs.Count) red, $($parts.Count) items (screenshots next)" $(if ($errs.Count) { '#C9BE6A' } else { '#55FF55' })
       } elseif ($cmdN -eq 'shots') {
         if (-not $b.ok) { Add-Content $script:RevTxt "  screenshots skipped: $($b.msg)"; return }
