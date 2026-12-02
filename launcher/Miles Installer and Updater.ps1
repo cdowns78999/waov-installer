@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.32'
+$KitVersion = '3.33'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1150,10 +1150,20 @@ function Show-Menu {
     & $syncNow
   })
   # 3.4 ONE LIBRARY: synced Drive rows and store rows share the same AVATARS / ITEMS / WORLDS groups (inside DriveList)
+  # 3.33: one badge look for both sync moments (GOOGLE DRIVE above the Drive groups, LOCAL SYNC above the Downloads rows)
+  $syncBadge = {
+    param($panel, [string]$title, [string]$sub)
+    $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '0,4,0,6'
+    $h = New-Object System.Windows.Controls.TextBlock; $h.Text = " $title "; $h.FontWeight = 'Bold'; $h.FontSize = 18; $h.Padding = '10,4'; $h.Foreground = '#000000'; $h.Background = '#55FFFF'; $h.HorizontalAlignment = 'Left'
+    [void]$sp.Children.Add($h)
+    if ($sub) { $t = New-Object System.Windows.Controls.TextBlock; $t.Text = $sub; $t.FontSize = 13; $t.Foreground = '#8C95A8'; $t.Margin = '2,3,0,0'; [void]$sp.Children.Add($t) }
+    [void]$panel.Children.Add($sp)
+  }
   $groupPanel = {
     param([string]$tp)
     if (-not $script:DG) {
       $script:DG = @{}
+      & $syncBadge $g.DriveList 'GOOGLE DRIVE' 'From the WAOV Drive folder'
       foreach ($pair in @(@('avi','AVATARS'), @('item','ITEMS'), @('world','WORLDS'))) {
         $h = New-Object System.Windows.Controls.TextBlock; $h.Text = " $($pair[1]) "; $h.FontWeight = 'Bold'; $h.FontSize = 18; $h.Padding = '10,4'; $h.Foreground = '#000000'; $h.Background = '#FFFF55'
         $h.HorizontalAlignment = 'Left'; $h.Margin = '0,12,0,6'; [void]$g.DriveList.Children.Add($h)
@@ -1551,24 +1561,29 @@ function Show-Menu {
   }
   $addLocalRow = {
     param([string]$title, [string]$note, [string]$color, [string]$path)
-    $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,0,0,6'
+    # 3.33: same strip as a GOOGLE DRIVE row: name on the left, OPEN FOLDER + a status chip (like KEPT) on the right
+    $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,2,0,2'; $row.Background = '#2A2F3A'; $row.ToolTip = "$note$(if ($path) { "`n$path" })"
+    $disp = $title; if ($path) { try { $u = Get-Content (Join-Path $path 'unpacked.json') -Raw | ConvertFrom-Json; if ($u.display) { $disp = [string]$u.display } } catch { } }
+    $chip = New-Object System.Windows.Controls.Button; $chip.IsHitTestVisible = $false; $chip.Margin = '6,0,0,0'; $chip.Foreground = '#E6E9F0'
+    if ($color -eq '#55FF55') { $chip.Content = 'FILED'; $chip.Background = '#1F6B3A' } elseif ($color -eq '#FF5555') { $chip.Content = 'SKIPPED'; $chip.Background = '#8B2A2A' } else { $chip.Content = 'HERE'; $chip.Background = '#3A4152' }
+    $btns = @($chip)
     if ($path) {
-      $b = New-Object System.Windows.Controls.Button; $b.Content = 'OPEN FOLDER'; $b.Style = $w.FindResource('Px'); $b.FontSize = 12; $b.Padding = '6,2'; $b.Margin = '4,0,0,0'; $b.Tag = $path; $b.VerticalAlignment = 'Top'
+      $b = New-Object System.Windows.Controls.Button; $b.Content = 'OPEN FOLDER'; $b.Tag = $path
       $b.Add_Click({ param($s) Play-Beep; if (Test-Path ([string]$s.Tag)) { Start-Process explorer.exe -ArgumentList ('"' + [string]$s.Tag + '"') } })
-      [System.Windows.Controls.DockPanel]::SetDock($b, 'Right'); [void]$row.Children.Add($b)
+      $btns = @($b, $chip)
     }
-    $sp = New-Object System.Windows.Controls.StackPanel
-    $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = $title; $t1.FontSize = 15; $t1.Foreground = '#E6E9F0'; $t1.TextTrimming = 'CharacterEllipsis'; [void]$sp.Children.Add($t1)
-    $t2 = New-Object System.Windows.Controls.TextBlock; $t2.Text = $note; $t2.FontSize = 13; $t2.Foreground = $color; $t2.TextWrapping = 'Wrap'; [void]$sp.Children.Add($t2)
-    if ($path) { $t3 = New-Object System.Windows.Controls.TextBlock; $t3.Text = $path; $t3.FontSize = 12; $t3.Foreground = '#5A6378'; $t3.TextTrimming = 'CharacterEllipsis'; $t3.ToolTip = $path; [void]$sp.Children.Add($t3) }
-    [void]$row.Children.Add($sp)
+    $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = $disp; $t1.Margin = '8,0,0,0'
+    & $rowLook $row $t1 $btns 1.0
+    $chip.Background = $(if ($color -eq '#55FF55') { '#1F6B3A' } elseif ($color -eq '#FF5555') { '#8B2A2A' } else { '#3A4152' }); $chip.Foreground = '#E6E9F0'
+    foreach ($x in @($btns)[($btns.Count - 1)..0]) { [System.Windows.Controls.DockPanel]::SetDock($x, 'Right'); [void]$row.Children.Add($x) }
+    [void]$row.Children.Add($t1)
     $row.Opacity = 0; [void]$g.LocalList.Children.Add($row); Fade-In $row
   }
   $g.LocalSync.Add_Click({
     Play-Beep
     if ($script:LsTimer -and $script:LsTimer.IsEnabled) { return }
     $g.LocalSync.IsEnabled = $false; $g.LocalList.Children.Clear()
-    $h = New-Object System.Windows.Controls.TextBlock; $h.Text = 'LOCAL SYNC · Downloads, last 3 days'; $h.FontSize = 13; $h.Foreground = '#8C95A8'; $h.Margin = '0,0,0,6'; [void]$g.LocalList.Children.Add($h)
+    & $syncBadge $g.LocalList 'LOCAL SYNC' 'From your Downloads folder · last 3 days'
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $dl = & $getDownloads; $cut = (Get-Date).AddDays(-3)
     $q = New-Object System.Collections.ArrayList; $seen = @{}; $script:LsTmp = $null
