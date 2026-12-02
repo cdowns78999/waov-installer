@@ -1,4 +1,4 @@
-// WAOV helper (widget 3.36). Dropped into Assets\Editor by the We Are One Voice widget.
+// WAOV helper (widget 3.37). Dropped into Assets\Editor by the We Are One Voice widget.
 // SIGN IN: only while %LOCALAPPDATA%\WAOV\signin-request.json exists, opens VRChat SDK > Show Control Panel
 // and reports signed in yes/no + display name (unity-status.json).
 // QUICK BUILD: on a "build-ready" command (unity-cmd.json) it selects the avatar in the open scene,
@@ -22,6 +22,7 @@ public static class WAOVHelper
     static string watchName = "";
     static string watchCmd = "";
     static string startId = "";
+    static string fillName = "";
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WAOV");
     static string Req { get { return Path.Combine(Dir, "signin-request.json"); } }
     static string Stat { get { return Path.Combine(Dir, "unity-status.json"); } }
@@ -64,6 +65,7 @@ public static class WAOVHelper
                 string proj = Field(j, "project").Replace("\\\\", "/").Replace("\\", "/").TrimEnd('/');
                 string mine = Path.GetDirectoryName(Application.dataPath).Replace("\\", "/").TrimEnd('/');
                 if (proj != "" && !string.Equals(proj, mine, StringComparison.OrdinalIgnoreCase)) return;
+                fillName = Field(j, "display");
                 if (cmd == "build-ready") BuildReady(id, Field(j, "name"), false);
                 else if (cmd == "prepare") BuildReady(id, Field(j, "name"), true);
             }
@@ -120,13 +122,14 @@ public static class WAOVHelper
         // 3.36 ID CHECK 4: the SDK builder lists the avatars of the open scene; this scene must hold ONLY the pick
         if (found.Length != 1) { Answer(id, false, "ID CHECK 4: the scene has " + found.Length + " avatars, expected only " + want, go.name, "", false); return; }
         if (sizeNote == "") sizeNote = "height " + Height(go).ToString("0.##") + " m";
-        if (prepOnly) { Selection.activeGameObject = go; try { if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected(); } catch { } Answer(id, true, "prepared WAOV_" + want + ", " + sizeNote + ", only avatar in its scene", go.name, "", false); return; }
+        string fill = FillNameThumb(want, fillName == "" ? want : fillName);
+        if (prepOnly) { Selection.activeGameObject = go; try { if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected(); } catch { } Answer(id, true, "prepared WAOV_" + want + ", " + sizeNote + ", only avatar in its scene, " + fill, go.name, "", false); return; }
         Selection.activeGameObject = go;
         EditorGUIUtility.PingObject(go);
         try { if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected(); } catch { }   // 3.36: zoom the view onto the picked avatar
         try { EditorApplication.ExecuteMenuItem("VRChat SDK/Show Control Panel"); } catch { }
         watchName = go.name; watchCmd = id; startId = BlueprintId(go);
-        Answer(id, true, (prepared ? "ready, prepared WAOV_" : "ready, scene WAOV_") + want + ", " + sizeNote + ", only avatar in its scene", go.name, startId, false);
+        Answer(id, true, (prepared ? "ready, prepared WAOV_" : "ready, scene WAOV_") + want + ", " + sizeNote + ", only avatar in its scene, " + fill, go.name, startId, false);
     }
 
     // the SDK writes blueprintId (avtr_...) on the avatar after the user's Build & Publish succeeds
@@ -141,6 +144,38 @@ public static class WAOVHelper
             Answer(watchCmd, true, "uploaded", watchName, id, true);
             watchName = "";
         }
+    }
+
+    // 3.37: the SDK builder reads AvatarBuilderSessionState (public) for a NEW avatar's name + thumbnail.
+    // Set both, and push them into an already open builder. Never clicks Build & Publish.
+    static string FillNameThumb(string code, string display)
+    {
+        string thumb = Path.GetFullPath("Assets/WAOV/" + code + "/thumbnail.png").Replace("\\", "/");
+        if (!File.Exists(thumb)) return "thumbnail MISSING";
+        bool nameOk = false, thumbOk = false;
+        try
+        {
+            Type st = FindType("VRC.SDK3A.Editor.AvatarBuilderSessionState");
+            if (st != null)
+            {
+                PropertyInfo pn = st.GetProperty("AvatarName", BindingFlags.Public | BindingFlags.Static);
+                PropertyInfo pt = st.GetProperty("AvatarThumbPath", BindingFlags.Public | BindingFlags.Static);
+                if (pn != null) { pn.SetValue(null, display, null); nameOk = (pn.GetValue(null, null) as string) == display; }
+                if (pt != null) { pt.SetValue(null, thumb, null); thumbOk = (pt.GetValue(null, null) as string) == thumb; }
+            }
+            Type bt = FindType("VRC.SDK3A.Editor.VRCSdkControlPanelAvatarBuilder");
+            object inst = bt == null ? null : bt.GetField("_instance", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
+            if (inst != null)
+            {
+                object nf = bt.GetField("_nameField", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(inst);
+                PropertyInfo vp = nf == null ? null : nf.GetType().GetProperty("value");
+                if (vp != null) vp.SetValue(nf, display, null);
+                MethodInfo ht = bt.GetMethod("HandleThumbnailChanged", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (ht != null) ht.Invoke(inst, new object[] { null, thumb });
+            }
+        }
+        catch (Exception e) { return "name/thumbnail fill failed: " + e.Message; }
+        return (nameOk ? "name set '" + display + "'" : "name NOT set") + ", " + (thumbOk ? "thumbnail set" : "thumbnail NOT set");
     }
 
     static float Height(GameObject go)

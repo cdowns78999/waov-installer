@@ -25,6 +25,8 @@ if ($Feature) {
 if (-not (Get-ChildItem $AssetFolder -Recurse -Include 'feature*.png', 'render*.png', 'feature*.jpg' -ErrorAction SilentlyContinue)) {
   Write-Warning 'WAOV-W63: no feature image in the asset folder, the launcher will draw a generated card (use -Feature <image>)'
 }
+# 2026-12-02: every asset ships a VRChat thumbnail (black 1200x900 kit-assets	humbnail.png) unless it has its own thumbnail.png
+if (-not (Test-Path (Join-Path $AssetFolder 'thumbnail.png'))) { Copy-Item (Join-Path $K 'kit-assets	humbnail.png') (Join-Path $AssetFolder 'thumbnail.png') }
 Compress-Archive -Path (Join-Path $AssetFolder '*') -DestinationPath (Join-Path $stage "$Name-asset.zip")
 Copy-Item $exe $stage
 Copy-Item (Join-Path $K 'launcher') (Join-Path $stage 'launcher') -Recurse
@@ -50,4 +52,7 @@ $names = $z.Entries.FullName; $z.Dispose()
 foreach ($must in @('Miles Installer and Updater.exe', "$Name-asset.zip", 'README.txt', 'launcher/waov.ico', 'backup/Miles Installer and Updater.bat', 'uninstall/Uninstall We Are One Voice.exe')) {
   if (-not ($names -contains $must -or $names -contains ($must -replace '/', '\'))) { throw "check failed: $must missing from the zip" }
 }
-"packed $zip  ($([math]::Round((Get-Item $zip).Length / 1MB, 2)) MB, $($names.Count) entries)"
+$z = [IO.Compression.ZipFile]::OpenRead($zip); $ae = $z.Entries | Where-Object { $_.FullName -eq "$Name-asset.zip" }; $ms = New-Object IO.MemoryStream; $st = $ae.Open(); $st.CopyTo($ms); $st.Close(); $z.Dispose()
+$iz = New-Object IO.Compression.ZipArchive($ms); $hasThumb = [bool]($iz.Entries | Where-Object { $_.FullName -eq 'thumbnail.png' }); $iz.Dispose()
+if (-not $hasThumb) { throw 'check failed: thumbnail.png missing from the asset zip' }
+"packed $zip  ($([math]::Round((Get-Item $zip).Length / 1MB, 2)) MB, $($names.Count) entries, thumbnail.png inside the asset zip)"

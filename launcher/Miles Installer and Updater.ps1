@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.36'
+$KitVersion = '3.37'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1939,7 +1939,7 @@ function Show-Menu {
   $prepStart = {
     if (-not $script:SendPick -or -not $script:LockedCode) { return }
     $script:PrepDone = $false; $script:PrepId = 'P' + [string](Get-Date).Ticks; $script:PrepT0 = Get-Date; $script:PrepWrongSeen = ''
-    @{ id = $script:PrepId; cmd = 'prepare'; name = [string]$script:SendPick.name; project = [string]$waovProj; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $env:LOCALAPPDATA 'WAOV\unity-cmd.json') -Encoding UTF8
+    @{ id = $script:PrepId; cmd = 'prepare'; name = [string]$script:SendPick.name; display = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$script:SendPick.name }); project = [string]$waovProj; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $env:LOCALAPPDATA 'WAOV\unity-cmd.json') -Encoding UTF8
     Write-Log 'WAOV-I80' "prep: prepare $($script:SendPick.name) sent at Unity start"
     if (-not $script:PrepTimer) { $script:PrepTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:PrepTimer.Interval = [TimeSpan]::FromSeconds(2); $script:PrepTimer.Add_Tick({ try { & $prepTick } catch { Write-Log 'WAOV-E81' "prep tick: $($_.Exception.Message)" } }) }
     $script:PrepTimer.Start(); & $prepPaint
@@ -2195,6 +2195,9 @@ function Show-Menu {
             $nSrc = @(Get-ChildItem -LiteralPath $src -Recurse -File).Count; $nDst = @(Get-ChildItem -LiteralPath $dst -Recurse -File | Where-Object { $_.Extension -ne '.meta' -and $_.Name -ne 'waov-pick.json' }).Count
             if ($nDst -lt $nSrc) { throw "ID CHECK 1 failed: $nDst of $nSrc files of $dn landed" }
             @{ code = [string]$script:SendPick.name; display = $dn; at = (Get-Date).ToString('s') } | ConvertTo-Json | Set-Content (Join-Path $dst 'waov-pick.json') -Encoding UTF8
+            $th = Join-Path $dst 'thumbnail.png'
+            if (-not (Test-Path $th)) { Add-Type -AssemblyName System.Drawing; $bm = New-Object System.Drawing.Bitmap 1200, 900; $gx = [System.Drawing.Graphics]::FromImage($bm); $gx.Clear([System.Drawing.Color]::Black); $gx.Dispose(); $bm.Save($th, [System.Drawing.Imaging.ImageFormat]::Png); $bm.Dispose(); $script:LockMsg += '[v] black thumbnail made (this zip had none)' }
+            else { $script:LockMsg += '[v] thumbnail ready' }
             $script:LockedCode = [string]$script:SendPick.name
             $script:LockMsg += "[v] ID CHECK 1 · $dn ($($script:SendPick.name)) copied, $nSrc of $nSrc files"; Write-Log 'WAOV-I89' "lock: id check 1 ok, copied $($script:SendPick.name) into $dst"
           } catch { $script:LockOk = $false; $script:LockMsg += "[X] could not copy the avatar into the upload project: $($_.Exception.Message)"; Write-Log 'WAOV-E88' "lock copy: $($_.Exception.Message)" }
@@ -2308,7 +2311,7 @@ function Show-Menu {
     & $signNote "[v] ID CHECK 2 · sending $($script:SendPick.name) to Unity" '#55FF55'
     $waov = Join-Path $env:LOCALAPPDATA 'WAOV'; $script:QbId = [string](Get-Date).Ticks; $script:QbStage = 'sent'; $script:QbT0 = Get-Date; $script:QbWrongSeen = ''
     Remove-Item (Join-Path $waov 'unity-build.json') -Force -ErrorAction SilentlyContinue
-    @{ id = $script:QbId; cmd = 'build-ready'; name = [string]$script:SendPick.name; project = [string]$waovProj; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'unity-cmd.json') -Encoding UTF8
+    @{ id = $script:QbId; cmd = 'build-ready'; name = [string]$script:SendPick.name; display = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$script:SendPick.name }); project = [string]$waovProj; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'unity-cmd.json') -Encoding UTF8
     $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'QUICK BUILD ...'
     $script:QbLine = New-Object System.Windows.Controls.TextBlock; $script:QbLine.FontSize = 13; $script:QbLine.Foreground = '#FFFF55'; $script:QbLine.Margin = '0,4,0,0'; $script:QbLine.Text = '[>] QUICK BUILD 10% · asking Unity to get the avatar ready'
     & $nestUnder $script:QbLine $script:QbRow $g.UpBody
