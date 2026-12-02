@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.19'
+$KitVersion = '3.20'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1570,6 +1570,7 @@ function Show-Menu {
   $vrcUploaded = {
     param([string]$path, [string]$kind)
     if ($script:VrcCache.ContainsKey($path)) { return $script:VrcCache[$path] }
+    if (-not $path -or $path -match '^[a-z]+://' -or -not (Test-Path -LiteralPath $path)) { return $false }   # 3.20: a Drive row (web link) is never uploaded yet
     $pat = $(if ($kind -eq 'world') { 'blueprintId: wrld_' } else { 'blueprintId: avtr_' })
     $root = $(if (Test-Path (Join-Path $path 'Assets')) { Join-Path $path 'Assets' } else { $path })
     $hit = Get-ChildItem $root -Recurse -Depth 8 -File -Include '*.prefab', '*.unity' -ErrorAction SilentlyContinue | Select-Object -First 400 | Select-String -SimpleMatch $pat -List -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -1821,8 +1822,8 @@ function Show-Menu {
   }
   $signNote = { param([string]$msg, [string]$col) $t = New-Object System.Windows.Controls.TextBlock; $t.Text = $msg; $t.Foreground = $col; $t.FontSize = 13; $t.TextWrapping = 'Wrap'; $t.Margin = '0,4,0,0'; [void]$script:SignRows.Children.Add($t); Fade-In $t }
   $signProject = {
-    $p = $script:SendPick
-    if ($p -and (Test-Path (Join-Path ([string]$p.path) 'Assets'))) { return [string]$p.path }
+    $pp = $(if ($script:SendPick) { [string]$script:SendPick.path } else { '' })
+    if ($pp -and $pp -notmatch '^[a-z]+://' -and [IO.Path]::IsPathRooted($pp) -and (Test-Path -LiteralPath ([IO.Path]::Combine($pp, 'Assets')) -PathType Container)) { return $pp }
     try { $v = @(Get-AvatarChoices | Where-Object { $_.from -eq 'VCC' })[0]; if ($v) { return [string]$v.path } } catch { }
     return $null
   }
@@ -1853,7 +1854,7 @@ function Show-Menu {
     if (-not $script:SignProc) { $script:SignProc = Start-Process -FilePath $exe -ArgumentList @('-projectPath', ('"' + $proj + '"')) -WindowStyle Minimized -PassThru }
     Write-Log 'WAOV-I76' "sign in: Unity for $proj"
     $script:SignT0 = Get-Date; & $signPaint
-    if (-not $script:SignTimer) { $script:SignTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SignTimer.Interval = [TimeSpan]::FromMilliseconds(250); $script:SignTimer.Add_Tick({ $script:SignTick++; if ($script:SignTick % 8 -eq 1) { & $signTick } else { & $signPaint } }) }
+    if (-not $script:SignTimer) { $script:SignTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SignTimer.Interval = [TimeSpan]::FromMilliseconds(250); $script:SignTimer.Add_Tick({ try { $script:SignTick++; if ($script:SignTick % 8 -eq 1) { & $signTick } else { & $signPaint } } catch { Write-Log 'WAOV-E78' "sign in tick: $($_.Exception.Message)" } }) }
     $script:SignTimer.Start()
   }
   $signTick = {
@@ -1897,7 +1898,7 @@ function Show-Menu {
         $g.UpHead.Text = 'SIGN IN TO VRCHAT'; $g.UpBody.Children.Clear()
         & $upText "Uploading: $($p.name)" '#E6E9F0' 15
         & $upText 'You sign in yourself inside the VRChat SDK. We never see or keep your password.' '#8C95A8' 13
-        $b = & $upBtn 'SIGN IN HERE'; $script:SignBtn = $b; $b.Add_Click({ param($s) Play-Beep; & $signStart })
+        $b = & $upBtn 'SIGN IN HERE'; $script:SignBtn = $b; $b.Add_Click({ param($s) Play-Beep; try { & $signStart } catch { Write-Log 'WAOV-E77' "sign in start: $($_.Exception.Message)"; & $signNote "[X] sign in could not start: $($_.Exception.Message)" '#FF5555'; $script:SignBtn.IsEnabled = $true; $script:SignBtn.Content = 'SIGN IN HERE' } })
         $script:SignBar = New-Object System.Windows.Controls.ProgressBar; $script:SignBar.Height = 14; $script:SignBar.Maximum = 100; $script:SignBar.Value = 0
         $script:SignBar.Foreground = '#FFFF55'; $script:SignBar.Background = '#2A2F3A'; $script:SignBar.BorderThickness = [System.Windows.Thickness]0; $script:SignBar.Margin = '0,4,0,6'
         [void]$g.UpBody.Children.Add($script:SignBar)
@@ -1912,7 +1913,7 @@ function Show-Menu {
           @('Unity 2022.3', [bool]$script:ToolState['Unity'], 'press GO on 1 CHECKS'),
           @('Creator Companion', [bool]$script:ToolState['CreatorCompanion'], 'press GO on 1 CHECKS'),
           @('VRChat SDK project', [bool](Test-SdkProject), 'add a project in Creator Companion'),
-          @("$($p.name) unpacked", [bool]($p -and (Test-Path (Join-Path ([string]$p.path) 'unpacked.json'))), 'run LOCAL SYNC on the DOWNLOAD page'))
+          @("$($p.name) unpacked", [bool]($p -and ([string]$p.path) -notmatch '^[a-z]+://' -and (Test-Path -LiteralPath ([IO.Path]::Combine([string]$p.path, 'unpacked.json')))), 'run LOCAL SYNC on the DOWNLOAD page'))
         $all = $true
         foreach ($r in $rows) { if ($r[1]) { & $upText "[v] $($r[0])" '#55FF55' 15 } else { $all = $false; & $upText "[X] $($r[0]) · $($r[2])" '#FF5555' 15 } }
         if ($p.kind -ne 'item') { $up = & $vrcUploaded ([string]$p.path) $p.kind; & $upText $(if ($up) { 'VRChat: already uploaded once, this updates it' } else { 'VRChat: first upload' }) '#C9BE6A' 13 }
@@ -1992,6 +1993,8 @@ function Show-Menu {
     })
     $script:snap.Start()
   }
+  # 3.20: a stray error inside any click or timer is logged and swallowed, it never closes the widget
+  $w.Dispatcher.Add_UnhandledException({ param($sd, $ev) try { Write-Log 'WAOV-E79' "kept open after: $($ev.Exception.Message)" } catch { }; $ev.Handled = $true })
   [void]$w.ShowDialog()
 }
 
