@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.11'
+$KitVersion = '3.12'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1364,7 +1364,15 @@ function Show-Menu {
   }
   $paintKeep = {
     param($row, $btn, [bool]$on)
-    if ($on) { $row.Background = '#1F6B3A'; $btn.Content = 'KEPT'; $btn.IsEnabled = $false } else { $row.Background = '#2A2F3A'; $btn.Content = 'SYNC'; $btn.IsEnabled = $true }
+    # 3.12: only the button turns green KEPT; the row and the name keep their normal look
+    $row.Background = '#2A2F3A'
+    if ($on) { $btn.Content = 'KEPT'; $btn.Background = '#1F6B3A'; $btn.Foreground = '#E6E9F0'; $btn.IsHitTestVisible = $false } else { $btn.Content = 'SYNC'; $btn.ClearValue([System.Windows.Controls.Control]::BackgroundProperty); $btn.ClearValue([System.Windows.Controls.Control]::ForegroundProperty); $btn.IsHitTestVisible = $true; $btn.IsEnabled = $true }
+  }
+  # 3.12: one row look for the DOWNLOAD row (scale 1) and its LIBRARY mini copy (smaller scale)
+  $rowLook = {
+    param($row, $name, $btns, [double]$sc)
+    $row.Background = '#2A2F3A'; $name.FontSize = [math]::Round(15 * $sc); $name.Foreground = '#E6E9F0'; $name.VerticalAlignment = 'Center'; $name.TextTrimming = 'CharacterEllipsis'
+    foreach ($b in $btns) { $b.Style = $w.FindResource('Px'); $b.FontSize = [math]::Round(15 * $sc); $b.Padding = "$([math]::Round(14 * $sc)),$([math]::Round(6 * $sc))"; $b.VerticalAlignment = 'Center' }
   }
   $addDriveRow = {
     param($r, [bool]$isNew, [bool]$fade)
@@ -1380,8 +1388,8 @@ function Show-Menu {
       # 3.8: SYNC only moves the row (title + OPEN DOWNLOAD) into the LIBRARY station. No download runs here.
       $script:Kept[[string]$x.id] = [pscustomobject]@{ name = (& $plainTitle ([string]$x.name)); url = [string]$x.url; type = (& $typeOf ([string]$x.name)); at = (Get-Date).ToString('s') }
       & $saveKept; & $paintKeep $s.Tag.row $s $true; Write-Log 'WAOV-I93' "added to library: $($x.name)" })
+    $t = New-Object System.Windows.Controls.TextBlock; & $rowLook $row $t @($dl, $op) 1
     [void]$row.Children.Add($dl); [void]$row.Children.Add($op); & $paintKeep $row $dl (& $keptNow $r)
-    $t = New-Object System.Windows.Controls.TextBlock; $t.FontSize = 15; $t.Foreground = '#E6E9F0'; $t.VerticalAlignment = 'Center'; $t.TextTrimming = 'CharacterEllipsis'
     $t.Text = (& $plainTitle ([string]$r.name))
     if ($isNew) { $nt = New-Object System.Windows.Controls.TextBlock; $nt.Text = ' NEW'; $nt.Foreground = '#55FF55'; $nt.FontSize = 12; $nt.VerticalAlignment = 'Center'; [System.Windows.Controls.DockPanel]::SetDock($nt, 'Right'); [void]$row.Children.Add($nt) }
     [void]$row.Children.Add($t)
@@ -1395,6 +1403,13 @@ function Show-Menu {
       foreach ($c in @($row.Children)) { if ($c -is [System.Windows.Controls.Button] -and [string]$c.Content -eq 'SYNC' -and $c.IsEnabled) { $c.RaiseEvent((New-Object System.Windows.RoutedEventArgs ([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))); $n++ } }
     } } }
     Write-Log 'WAOV-I94' "sync all rows: $n"
+    # 3.12: SYNC ALL is the mapping moment, every kept asset lands in its LIBRARY column (WAOV-A AVIS, -I ITEMS, -W WORLDS)
+    $per = @{ avi = 0; item = 0; world = 0 }; foreach ($v in @($script:Kept.Values)) { if ($v -is [psobject] -and $per.ContainsKey([string]$v.type)) { $per[[string]$v.type]++ } }
+    Write-Log 'WAOV-I95' "library map: avi $($per.avi), item $($per.item), world $($per.world)"
+    if ($script:Slide -eq 4 -and $script:Mode3 -eq 'waov') { & $renderLibrary }
+    $fa = New-Object System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+    foreach ($kf in @(@(0, 0), @(0.15, 1), @(0.9, 1), @(1.6, 0))) { [void]$fa.KeyFrames.Add((New-Object System.Windows.Media.Animation.DiscreteDoubleKeyFrame($kf[1], [TimeSpan]::FromSeconds($kf[0])))) }
+    $g.Flash.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fa)
   })
   $drawCache = {
     & $clearRows 'drive'; $script:LocalNames = $null; $rows = @(& $readCache)
@@ -1616,13 +1631,15 @@ function Show-Menu {
       $localNames = @{}; foreach ($a in $list) { $localNames[([string]$a.name).ToLower()] = $true }
       foreach ($v in $keptRows) {
         # 3.11: a kept row is the DOWNLOAD row in miniature: name + OPEN DOWNLOAD on the green strip, nothing else
-        $kb = New-Object System.Windows.Controls.Border; $kb.Background = '#1F6B3A'; $kb.Padding = '6,2,2,2'; $kb.Margin = '0,0,0,3'
-        $kd = New-Object System.Windows.Controls.DockPanel
-        $ko = New-Object System.Windows.Controls.Button; $ko.Content = 'OPEN DOWNLOAD'; $ko.Style = $w.FindResource('Px'); $ko.Tag = [string]$v.url; $ko.VerticalAlignment = 'Center'; $ko.FontSize = 11; $ko.Padding = '6,1'
+        # 3.12: same row as DOWNLOAD (same $rowLook), scaled to 0.72: green KEPT + OPEN DOWNLOAD + name
+        $kd = New-Object System.Windows.Controls.DockPanel; $kd.Margin = '0,0,0,3'
+        $kk = New-Object System.Windows.Controls.Button; $kk.Content = 'KEPT'; $kk.Margin = '4,0,0,0'
+        $ko = New-Object System.Windows.Controls.Button; $ko.Content = 'OPEN DOWNLOAD'; $ko.Tag = [string]$v.url; $ko.Margin = '0'
+        $kt = New-Object System.Windows.Controls.TextBlock; $kt.Text = [string]$v.name
+        & $rowLook $kd $kt @($kk, $ko) 0.72; & $paintKeep $kd $kk $true
         $ko.Add_Click({ param($s) Play-Beep; if (& $isDriveFolder ([string]$s.Tag)) { Start-Process ([string]$s.Tag) } })
-        [System.Windows.Controls.DockPanel]::SetDock($ko, 'Right'); [void]$kd.Children.Add($ko)
-        $kt = New-Object System.Windows.Controls.TextBlock; $kt.Text = [string]$v.name; $kt.FontSize = 12; $kt.Foreground = '#E6E9F0'; $kt.VerticalAlignment = 'Center'; $kt.TextTrimming = 'CharacterEllipsis'
-        [void]$kd.Children.Add($kt); $kb.Child = $kd; [void]$col.Children.Add($kb)
+        [System.Windows.Controls.DockPanel]::SetDock($kk, 'Right'); [System.Windows.Controls.DockPanel]::SetDock($ko, 'Right'); [void]$kd.Children.Add($kk); [void]$kd.Children.Add($ko)
+        [void]$kd.Children.Add($kt); [void]$col.Children.Add($kd)
       }
       if (-not $list.Count -and -not $keptRows.Count) { $e = New-Object System.Windows.Controls.TextBlock; $e.Text = 'none yet'; $e.FontSize = 13; $e.Foreground = '#8C95A8'; [void]$col.Children.Add($e) }
       $keptNames = @{}; foreach ($v in $keptRows) { $keptNames[([string]$v.name).ToLower()] = $true }
