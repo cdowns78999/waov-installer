@@ -1,4 +1,4 @@
-// WAOV helper (widget 3.34). Dropped into Assets\Editor by the We Are One Voice widget.
+// WAOV helper (widget 3.36). Dropped into Assets\Editor by the We Are One Voice widget.
 // SIGN IN: only while %LOCALAPPDATA%\WAOV\signin-request.json exists, opens VRChat SDK > Show Control Panel
 // and reports signed in yes/no + display name (unity-status.json).
 // QUICK BUILD: on a "build-ready" command (unity-cmd.json) it selects the avatar in the open scene,
@@ -64,7 +64,8 @@ public static class WAOVHelper
                 string proj = Field(j, "project").Replace("\\\\", "/").Replace("\\", "/").TrimEnd('/');
                 string mine = Path.GetDirectoryName(Application.dataPath).Replace("\\", "/").TrimEnd('/');
                 if (proj != "" && !string.Equals(proj, mine, StringComparison.OrdinalIgnoreCase)) return;
-                if (cmd == "build-ready") BuildReady(id, Field(j, "name"));
+                if (cmd == "build-ready") BuildReady(id, Field(j, "name"), false);
+                else if (cmd == "prepare") BuildReady(id, Field(j, "name"), true);
             }
         }
         WatchUpload();
@@ -73,14 +74,14 @@ public static class WAOVHelper
     // 3.34: build-ready <code>. The widget copied the avatar files into Assets/WAOV/<code>/.
     // If that avatar has no scene yet, PREPARE it: humanoid import, new scene, place it, add a VRC Avatar Descriptor.
     // Then open its scene and select ONLY that avatar. Never falls back to another avatar.
-    static void BuildReady(string id, string want)
+    static void BuildReady(string id, string want, bool prepOnly)
     {
         Type desc = FindType("VRC.SDK3.Avatars.Components.VRCAvatarDescriptor");
         if (desc == null) { Answer(id, false, "VRChat Avatars SDK not found in this project", "", "", false); return; }
         if (want == "") { Answer(id, false, "no avatar code was sent", "", "", false); return; }
         string folder = "Assets/WAOV/" + want;
         string scene = folder + "/WAOV_" + want + ".unity";
-        bool prepared = false;
+        bool prepared = false; string sizeNote = "";
         AssetDatabase.Refresh();
         if (!AssetDatabase.IsValidFolder(folder)) { Answer(id, false, want + " is not in this project (LOCK & PREPARE copies it)", "", "", false); return; }
         if (!File.Exists(scene))
@@ -104,6 +105,10 @@ public static class WAOVHelper
                 if (vp != null && head != null) vp.SetValue(d, av.transform.InverseTransformPoint(head.position) + new Vector3(0f, 0.06f, 0.1f));
             }
             catch { }
+            // 3.36 SIZE CHECK: a model far too small or too big is scaled to about 1.6 m tall
+            float h = Height(av);
+            if (h > 0.0001f && (h < 0.5f || h > 5f)) { float k = 1.6f / h; av.transform.localScale = av.transform.localScale * k; sizeNote = "scaled x" + k.ToString("0.##") + " to 1.6 m (was " + h.ToString("0.##") + " m)"; }
+            else sizeNote = "height " + h.ToString("0.##") + " m";
             UnityEditor.SceneManagement.EditorSceneManager.SaveScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene(), scene);
             prepared = true;
         }
@@ -112,11 +117,16 @@ public static class WAOVHelper
         UnityEngine.Object[] found = UnityEngine.Object.FindObjectsOfType(desc);
         if (found != null) foreach (UnityEngine.Object o in found) { GameObject g2 = ((Component)o).gameObject; if (g2.name == want) { go = g2; break; } }
         if (go == null) { Answer(id, false, "could not set up " + want + " (no avatar of that name in its scene)", "", "", false); return; }
+        // 3.36 ID CHECK 4: the SDK builder lists the avatars of the open scene; this scene must hold ONLY the pick
+        if (found.Length != 1) { Answer(id, false, "ID CHECK 4: the scene has " + found.Length + " avatars, expected only " + want, go.name, "", false); return; }
+        if (sizeNote == "") sizeNote = "height " + Height(go).ToString("0.##") + " m";
+        if (prepOnly) { Selection.activeGameObject = go; try { if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected(); } catch { } Answer(id, true, "prepared WAOV_" + want + ", " + sizeNote + ", only avatar in its scene", go.name, "", false); return; }
         Selection.activeGameObject = go;
         EditorGUIUtility.PingObject(go);
+        try { if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected(); } catch { }   // 3.36: zoom the view onto the picked avatar
         try { EditorApplication.ExecuteMenuItem("VRChat SDK/Show Control Panel"); } catch { }
         watchName = go.name; watchCmd = id; startId = BlueprintId(go);
-        Answer(id, true, prepared ? "ready, prepared WAOV_" + want : "ready, scene WAOV_" + want, go.name, startId, false);
+        Answer(id, true, (prepared ? "ready, prepared WAOV_" : "ready, scene WAOV_") + want + ", " + sizeNote + ", only avatar in its scene", go.name, startId, false);
     }
 
     // the SDK writes blueprintId (avtr_...) on the avatar after the user's Build & Publish succeeds
@@ -131,6 +141,14 @@ public static class WAOVHelper
             Answer(watchCmd, true, "uploaded", watchName, id, true);
             watchName = "";
         }
+    }
+
+    static float Height(GameObject go)
+    {
+        Renderer[] rs = go.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return 0f;
+        Bounds b = rs[0].bounds; foreach (Renderer r in rs) b.Encapsulate(r.bounds);
+        return b.size.y;
     }
 
     static string BlueprintId(GameObject go)

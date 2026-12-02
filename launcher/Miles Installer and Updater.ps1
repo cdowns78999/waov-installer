@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.35'
+$KitVersion = '3.36'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -487,7 +487,7 @@ function Show-Menu {
               <!-- 2.9 UPLOAD page: PREPARE, SIGN IN, FINAL CHECK, SEE IT (old UPLOAD 1/2, HUB, MY AVATARS live hidden in Slide4) -->
               <StackPanel x:Name="TilesC" Visibility="Collapsed" VerticalAlignment="Center"><!-- 3.9 4 tile stairs: each step sits lower and further right -->
                 <Grid Margin="0,3,150,3" Height="58"><Button x:Name="UpPrep" Content="PREPARE" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Pick what to upload" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" IsHitTestVisible="False"/><TextBlock x:Name="UpPrepOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
-                <Grid Margin="50,3,100,3" Height="58"><Button x:Name="UpSign" Content="SIGN IN" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="To VRChat, yourself" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" IsHitTestVisible="False"/><TextBlock x:Name="UpSignOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
+                <Grid Margin="50,3,100,3" Height="58"><Button x:Name="UpSign" Content="UNITY + SIGN IN" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Avatar loads while you sign in" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" IsHitTestVisible="False"/><TextBlock x:Name="UpSignOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
                 <Grid Margin="100,3,50,3" Height="58"><Button x:Name="UpFinal" Content="FINAL CHECK" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="Ready to build?" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" IsHitTestVisible="False"/><TextBlock x:Name="UpFinalOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
                 <Grid Margin="150,3,0,3" Height="58"><Button x:Name="UpSee" Content="SEE IT" Style="{DynamicResource Px}" FontSize="18" Margin="0"/><TextBlock Text="On VRChat" FontSize="14" FontWeight="Bold" Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4" IsHitTestVisible="False"/><TextBlock x:Name="UpSeeOk" Text="[v]" FontSize="16" FontWeight="Bold" Foreground="#007A00" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed" IsHitTestVisible="False"/></Grid>
               </StackPanel>
@@ -1934,6 +1934,44 @@ function Show-Menu {
     $ft.Add_Tick({ param($sd) $script:CbFlash++; try { $script:ComeBackWin.Content.BorderBrush = $(if ($script:CbFlash % 2) { '#FFFF55' } else { '#55FFFF' }) } catch { }; if ($script:CbFlash -ge 6) { $sd.Stop() } }); $ft.Start()
     Write-Log 'WAOV-I84' "come back pop-up: $title"
   }
+  # ---------- 3.36 PREP DURING SIGN IN: the avatar is prepared in Unity while the user signs in ----------
+  $script:PrepDone = $false
+  $prepStart = {
+    if (-not $script:SendPick -or -not $script:LockedCode) { return }
+    $script:PrepDone = $false; $script:PrepId = 'P' + [string](Get-Date).Ticks; $script:PrepT0 = Get-Date; $script:PrepWrongSeen = ''
+    @{ id = $script:PrepId; cmd = 'prepare'; name = [string]$script:SendPick.name; project = [string]$waovProj; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $env:LOCALAPPDATA 'WAOV\unity-cmd.json') -Encoding UTF8
+    Write-Log 'WAOV-I80' "prep: prepare $($script:SendPick.name) sent at Unity start"
+    if (-not $script:PrepTimer) { $script:PrepTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:PrepTimer.Interval = [TimeSpan]::FromSeconds(2); $script:PrepTimer.Add_Tick({ try { & $prepTick } catch { Write-Log 'WAOV-E81' "prep tick: $($_.Exception.Message)" } }) }
+    $script:PrepTimer.Start(); & $prepPaint
+  }
+  $prepPaint = {
+    if (-not $script:QbBtn) { return }
+    $dn = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$script:SendPick.name })
+    if ($script:PrepDone) { $script:QbBtn.IsEnabled = $true; $script:QbBtn.Content = $(if ($script:UpDone[2]) { 'QUICK BUILD' } else { "QUICK BUILD · $dn is ready, sign in first" }); return }
+    if ($script:PrepTimer -and $script:PrepTimer.IsEnabled) {
+      $el = [int]((Get-Date) - $script:PrepT0).TotalSeconds; $est = & $timEst 'unity-ready'
+      $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = "PREPARING $dn · $([math]::Min(95, 5 + [int](90 * $el / [math]::Max(1, $est))))% · $(& $timLeft $el $est)"
+    }
+  }
+  $prepTick = {
+    $bf = Join-Path $env:LOCALAPPDATA 'WAOV\unity-build.json'; $b = $null
+    if (Test-Path $bf) { try { $b = Get-Content $bf -Raw | ConvertFrom-Json; if ([string]$b.id -ne $script:PrepId) { $b = $null } } catch { $b = $null } }
+    if ($b -and $b.ok -and [string]$b.avatar -ne [string]$script:SendPick.name) {
+      if ($script:PrepWrongSeen -ne [string]$b.at) { $script:PrepWrongSeen = [string]$b.at; & $signNote "ID CHECK 3 · another Unity answered ('$($b.avatar)'), waiting for yours ..." '#C9BE6A' }; $b = $null
+    }
+    if ($b -and -not $b.ok) { $script:PrepTimer.Stop(); & $signNote "[X] prepare: $($b.msg)" '#FF5555'; Write-Log 'WAOV-E82' "prep: $($b.msg)"; if ($script:QbBtn) { $script:QbBtn.IsEnabled = $true; $script:QbBtn.Content = 'QUICK BUILD (try again)' }; return }
+    if ($b -and $b.ok) {
+      $script:PrepTimer.Stop(); $script:PrepDone = $true
+      $pWait = [int]((Get-Date) - $script:PrepT0).TotalSeconds; & $timAdd 'unity-ready' $pWait
+      $dn = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$b.avatar })
+      & $signNote "[v] ID CHECK 4 · $dn ($($b.avatar)) prepared in Unity · $($b.msg)" '#55FF55'; Write-Log 'WAOV-I81' "prep: $($b.avatar) prepared in $pWait s ($($b.msg))"
+      if ($script:QbHint) { $script:QbHint.Text = $(if ($script:UpDone[2]) { 'Signed in and your avatar is ready. Press QUICK BUILD.' } else { 'Your avatar is ready. Finish the VRChat sign in, then QUICK BUILD.' }) }
+      & $prepPaint
+      if ($pWait -ge 60) { & $comeBack "$dn is ready in Unity" $(if ($script:UpDone[2]) { 'Come back and press QUICK BUILD.' } else { 'Finish the VRChat sign in, then press QUICK BUILD in the widget.' }) }
+      return
+    }
+    & $prepPaint
+  }
   $signPaint = {
     if (-not $script:SignBar -or -not $script:SignRowT) { return }
     $next = 100; foreach ($st in $signStages) { if (-not $script:SignStage[$st[0]]) { $next = $st[1]; break } }
@@ -2049,6 +2087,7 @@ function Show-Menu {
     try { $ed = Join-Path $proj 'Assets\Editor'; New-Item -ItemType Directory -Path $ed -Force | Out-Null; Copy-Item (Join-Path $Launcher 'unity\WAOVHelper.cs') $ed -Force; $script:SignStage.helper = $true; $script:SignPct = 10 }
     catch { Write-Log 'WAOV-E75' "sign in: helper copy failed $($_.Exception.Message)" }
     $script:SignProj = $proj; $script:SignProc = & $signUnity $proj
+    & $prepStart
     if (-not $script:SignProc) { $script:SignProc = Start-Process -FilePath $exe -ArgumentList @('-projectPath', ('"' + $proj + '"')) -PassThru }
     else { & $signFront $script:SignProc; Write-Log 'WAOV-I79' 'sign in: Unity already open, focused once so it loads the helper' }   # 3.22: an open Unity only compiles new scripts when it gets focus
     Write-Log 'WAOV-I76' "sign in: Unity for $proj"
@@ -2086,7 +2125,7 @@ function Show-Menu {
       Write-Log 'WAOV-I78' "sign in: signed in as $($script:SignName)"
       if ($script:SignT0) { $sWait = [int]((Get-Date) - $script:SignT0).TotalSeconds; & $timAdd 'signin' $sWait; if ($sWait -ge 60) { & $comeBack 'You are signed in to VRChat' 'Come back to the widget and press QUICK BUILD.' } }
       try { [void]$w.Activate(); $w.Topmost = $true; $w.Topmost = $false } catch { }
-      if ($script:QbBtn) { $script:QbBtn.Background = '#FFFF55'; $script:QbBtn.Foreground = '#0B1430' }; if ($script:QbHint) { $script:QbHint.Text = 'Signed in. Press QUICK BUILD.' }
+      if ($script:QbBtn) { $script:QbBtn.Background = '#FFFF55'; $script:QbBtn.Foreground = '#0B1430' }; if ($script:QbHint) { $script:QbHint.Text = $(if ($script:PrepDone) { 'Signed in and your avatar is ready. Press QUICK BUILD.' } else { 'Signed in. Your avatar is still loading in Unity ...' }) }; & $prepPaint
       $c = & $upBtn 'CONTINUE'; $c.Add_Click({ Play-Beep; & $upShow 3 })
       return
     }
@@ -2227,7 +2266,7 @@ function Show-Menu {
     & $upText 'One run per fresh slate. NEW RUN closes Unity and starts again from PREPARE.' '#8C95A8' 13
     $nb = & $upBtn 'NEW RUN'; $nb.Add_Click({ param($s) Play-Beep; $s.IsEnabled = $false; $s.Content = 'RESETTING ...'
       $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.Foreground = '#FFFF55'; & $nestUnder $script:ResetLine $s $g.UpBody
-      & $unityReset { $script:SendPick = $null; $script:LockedCode = ''; foreach ($k in 1..4) { $script:UpDone[$k] = $false }; $script:SignProc = $null; $script:SignT0 = $null
+      & $unityReset { $script:SendPick = $null; $script:LockedCode = ''; $script:PrepDone = $false; if ($script:PrepTimer) { $script:PrepTimer.Stop() }; foreach ($k in 1..4) { $script:UpDone[$k] = $false }; $script:SignProc = $null; $script:SignT0 = $null
         & $setRunDone $false ''; Write-Log 'WAOV-I86' 'new run: fresh slate'; & $upShow 1 } })
   }
   # 3.27: the QUICK BUILD row lives in the SIGN IN tile from the start: QUICK BUILD (left) + CLOSE UNITY (small, right)
@@ -2243,7 +2282,7 @@ function Show-Menu {
     $qb.Add_Click({ Play-Beep; try { & $quickBuild } catch { Write-Log 'WAOV-E80' "quick build: $($_.Exception.Message)"; & $signNote "[X] quick build could not start: $($_.Exception.Message)" '#FF5555' } })
     [void]$row.Children.Add($qb); [void]$g.UpBody.Children.Add($row)
     $hint = New-Object System.Windows.Controls.TextBlock; $hint.FontSize = 12; $hint.Foreground = '#8C95A8'; $hint.Margin = '0,2,0,0'; $script:QbHint = $hint
-    $hint.Text = $(if (-not $script:UpDone[1]) { 'PREPARE first, then QUICK BUILD.' } elseif ($script:UpDone[2]) { 'Signed in. QUICK BUILD gets your avatar ready in Unity.' } else { 'SIGN IN HERE first (it starts Unity), then QUICK BUILD.' })
+    $hint.Text = $(if (-not $script:UpDone[1]) { 'PREPARE first, then QUICK BUILD.' } elseif ($script:PrepDone -and $script:UpDone[2]) { 'Signed in and your avatar is ready. Press QUICK BUILD.' } else { 'START UNITY + SIGN IN first: your avatar loads in Unity while you sign in. Then QUICK BUILD.' })
     [void]$g.UpBody.Children.Add($hint)
   }
   # ---------- 3.22 QUICK BUILD: the helper selects the avatar and opens the SDK; YOU click Build & Publish (never scripted) ----------
@@ -2251,14 +2290,14 @@ function Show-Menu {
     if (-not $script:UpDone[1]) { & $signNote 'Prepare first: pick your avatar in PREPARE.' '#C9BE6A'; return }
     if (-not $script:SignProj) { $script:SignProj = & $signProject }
     $ours = & $signUnity $script:SignProj
-    if (-not $ours -and -not (& $unityOpen)) { if ($script:QbHint) { $script:QbHint.Text = 'Unity is not open. Press SIGN IN HERE first (it starts Unity).'; $script:QbHint.Foreground = '#C9BE6A' }; return }
+    if (-not $ours -and -not (& $unityOpen)) { if ($script:QbHint) { $script:QbHint.Text = 'Unity is not open. Press START UNITY + SIGN IN first.'; $script:QbHint.Foreground = '#C9BE6A' }; return }
     if (-not $ours -and (& $unityOpen)) { if ($script:CuBtn) { $script:CuBtn.Visibility = 'Visible' }; if ($script:QbHint) { $script:QbHint.Text = 'Another Unity is open. Press CLOSE UNITY on the right for a fresh slate.'; $script:QbHint.Foreground = '#C9BE6A' }; return }
     if ($false) {
       $script:QbCloseShown = $true
       & $signNote 'Another Unity is open. Close it for a fresh slate? (unsaved Unity changes are lost)' '#C9BE6A'
       $cb = New-Object System.Windows.Controls.Button; $cb.Content = 'CLOSE UNITY?'; $cb.Style = $w.FindResource('Px'); $cb.FontSize = 12; $cb.Padding = '8,3'; $cb.HorizontalAlignment = 'Right'; $cb.Margin = '0,4,0,4'
       $cb.Add_Click({ param($x) Play-Beep; $x.IsEnabled = $false; $x.Content = 'CLOSING ...'
-        $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.Foreground = '#FFFF55'; & $nestUnder $script:ResetLine $x $g.UpBody; & $unityReset { & $signNote '[v] Unity closed. Press SIGN IN HERE to start a fresh Unity.' '#55FF55' } })
+        $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.Foreground = '#FFFF55'; & $nestUnder $script:ResetLine $x $g.UpBody; & $unityReset { & $signNote '[v] Unity closed. Press START UNITY + SIGN IN to start a fresh Unity.' '#55FF55' } })
       [void]$g.UpBody.Children.Add($cb); return
     }
     $stamp = Join-Path $waovProj ('Assets\WAOV\' + [string]$script:SendPick.name + '\waov-pick.json')
@@ -2325,6 +2364,9 @@ function Show-Menu {
       $script:QbBtn.Content = '[v] UPLOADED'; $script:QbBtn.Background = '#1F6B3A'; $script:QbBtn.Foreground = '#E6E9F0'
       $o = & $upBtn 'SEE IT ON VRCHAT'; $o.Tag = $url; $o.Add_Click({ param($s) Play-Beep; & $openChrome ([string]$s.Tag) })
       Write-Log 'WAOV-I82' "quick build: uploaded $($b.avtr)"
+      if ([string]$b.avatar -eq [string]$script:SendPick.name) { & $signNote "[v] ID CHECK 5 · the upload came from $($b.avatar), the one you picked" '#55FF55' } else { & $signNote "[X] ID CHECK 5 · the upload came from '$($b.avatar)', not '$($script:SendPick.name)'" '#FF5555' }
+      try { $uf = Join-Path $env:LOCALAPPDATA 'WAOV\uploads.json'; $ul = @(); if (Test-Path $uf) { $ul = @(Get-Content $uf -Raw | ConvertFrom-Json) }
+        $ul += [pscustomobject]@{ code = [string]$script:SendPick.name; display = [string]$script:SendPick.display; avtr = [string]$b.avtr; at = (Get-Date).ToString('s') }; ConvertTo-Json @($ul) | Set-Content $uf -Encoding UTF8 } catch { }
       $upName = $(if ($script:SendPick -and $script:SendPick.display) { [string]$script:SendPick.display } else { [string]$b.avatar })
       if (((Get-Date) - $script:QbT0).TotalSeconds -ge 60) { & $comeBack "$upName is live on VRChat" 'Come back to see it and start a NEW RUN.' }
       & $setRunDone $true "[v] Last run: $($b.avatar) uploaded · $($b.avtr)"
@@ -2347,7 +2389,7 @@ function Show-Menu {
         $g.UpHead.Text = 'SIGN IN TO VRCHAT'; $g.UpBody.Children.Clear()
         & $upText "Uploading: $($p.name)" '#E6E9F0' 15
         & $upText 'You sign in yourself inside the VRChat SDK. We never see or keep your password.' '#8C95A8' 13
-        $b = & $upBtn 'SIGN IN HERE'; $script:SignBtn = $b; $b.Add_Click({ param($s) Play-Beep; try { & $signStart } catch { Write-Log 'WAOV-E77' "sign in start: $($_.Exception.Message)"; & $signNote "[X] sign in could not start: $($_.Exception.Message)" '#FF5555'; $script:SignBtn.IsEnabled = $true; $script:SignBtn.Content = 'SIGN IN HERE' } })
+        $b = & $upBtn 'START UNITY + SIGN IN'; $script:SignBtn = $b; $b.Add_Click({ param($s) Play-Beep; try { & $signStart } catch { Write-Log 'WAOV-E77' "sign in start: $($_.Exception.Message)"; & $signNote "[X] sign in could not start: $($_.Exception.Message)" '#FF5555'; $script:SignBtn.IsEnabled = $true; $script:SignBtn.Content = 'SIGN IN HERE' } })
         $script:SignBar = New-Object System.Windows.Controls.ProgressBar; $script:SignBar.Height = 14; $script:SignBar.Maximum = 100; $script:SignBar.Value = 0
         $script:SignBar.Foreground = '#FFFF55'; $script:SignBar.Background = '#2A2F3A'; $script:SignBar.BorderThickness = [System.Windows.Thickness]0; $script:SignBar.Margin = '0,4,0,6'
         [void]$g.UpBody.Children.Add($script:SignBar)
