@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.33'
+$KitVersion = '3.34'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1910,7 +1910,11 @@ function Show-Menu {
     }
   }
   $signNote = { param([string]$msg, [string]$col) $t = New-Object System.Windows.Controls.TextBlock; $t.Text = $msg; $t.Foreground = $col; $t.FontSize = 13; $t.TextWrapping = 'Wrap'; $t.Margin = '0,4,0,0'; [void]$script:SignRows.Children.Add($t); Fade-In $t }
+  # 3.34: every WAOV upload runs in ONE project made for it (vpm, VRChat SDK inside). Never Item Project, so no stray avatar is picked.
+  $waovProj = Join-Path (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WAOV projects') 'WAOV Avatar Project'
   $signProject = {
+    if (Test-Path -LiteralPath (Join-Path $waovProj 'Packages\vpm-manifest.json')) { return $waovProj }
+    return $null
     $pp = $(if ($script:SendPick) { [string]$script:SendPick.path } else { '' })
     if ($pp -and $pp -notmatch '^[a-z]+://' -and [IO.Path]::IsPathRooted($pp) -and (Test-Path -LiteralPath ([IO.Path]::Combine($pp, 'Assets')) -PathType Container)) { return $pp }
     try { $v = @(Get-AvatarChoices | Where-Object { $_.from -eq 'VCC' })[0]; if ($v) { return [string]$v.path } } catch { }
@@ -2076,13 +2080,43 @@ function Show-Menu {
       if ($zip) { & $unpackInto $zip.FullName ([string]$p.path) ([string]$p.name) ([string]$p.kind); $script:LockMsg += "[v] unzipped $($zip.Name)"; Write-Log 'WAOV-I88' "lock: unzipped $($zip.Name)" }
       else { $script:LockOk = $false; $script:LockMsg += "[X] no zip found for $($p.name). Run LOCAL SYNC on the DOWNLOAD tab." }
     } else { $script:LockMsg += "[v] $($p.name) already unpacked" }
+    $script:LockProjProc = $null
+    if ($script:LockOk -and -not (Test-Path -LiteralPath (Join-Path $waovProj 'Packages\vpm-manifest.json'))) {
+      $vpm = Join-Path $env:USERPROFILE '.dotnet\tools\vpm.exe'
+      if (-not (Test-Path $vpm) -and -not $DryRun) { $script:LockOk = $false; $script:LockMsg += '[X] the WAOV upload project needs vpm. Press INSTALL on the VRChat Avatar SDK row in 1 CHECKS, then LOCK again.' }
+      else {
+        New-Item -ItemType Directory -Path (Split-Path $waovProj -Parent) -Force | Out-Null
+        $script:LockMsg += '[>] making the WAOV Avatar Project (about 1 minute, once)'
+        $f = $vpm; $a = @('new', '"WAOV Avatar Project"', 'Avatar', '-p', ('"' + (Split-Path $waovProj -Parent) + '"'))
+        if ($DryRun) { $f = 'cmd.exe'; $a = @('/c', 'timeout /t 2 >nul') }
+        $script:LockProjProc = Start-Process -FilePath $f -ArgumentList $a -PassThru -WindowStyle Hidden; $script:LockProjT0 = Get-Date
+        Write-Log 'WAOV-I19' 'lock: making WAOV Avatar Project'
+      }
+    }
     if (-not $script:LockTimer) { $script:LockTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:LockTimer.Interval = [TimeSpan]::FromSeconds(1)
       $script:LockTimer.Add_Tick({ try {
+        if ($script:LockProjProc -and -not $script:LockProjProc.HasExited) { $script:LockT0 = Get-Date; $script:LockLine.Text = ($script:LockMsg -join ' · ') + " · $([int]((Get-Date) - $script:LockProjT0).TotalSeconds) s"; return }
         $left = 7 - [int]((Get-Date) - $script:LockT0).TotalSeconds
         if ($left -gt 0) { $script:LockBtn.Content = "PREPARING ... $left"; $script:LockLine.Text = ($script:LockMsg -join ' · ') + " · $left s"; return }
         $script:LockTimer.Stop()
         if (& $unityOpen) { $script:LockOk = $false; $script:LockMsg += '[X] Unity is still open (a save prompt?). Close it, then LOCK again.' } else { $script:LockMsg += '[v] Unity closed' }
         $script:LockLine.Text = ($script:LockMsg -join "`n")
+        # 3.34: copy the picked avatar into the upload project (Assets\WAOV\<code>), so Unity builds THAT avatar
+        if ($script:LockOk) {
+          try {
+            if (-not (Test-Path -LiteralPath (Join-Path $waovProj 'Packages\vpm-manifest.json')) -and -not $DryRun) { throw 'the WAOV Avatar Project could not be made' }
+            $src = Join-Path ([string]$script:SendPick.path) 'asset'; $dst = Join-Path $waovProj ('Assets\WAOV\' + [string]$script:SendPick.name)
+            New-Item -ItemType Directory -Path $dst -Force | Out-Null
+            Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force
+            $dn = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$script:SendPick.name })
+            $nSrc = @(Get-ChildItem -LiteralPath $src -Recurse -File).Count; $nDst = @(Get-ChildItem -LiteralPath $dst -Recurse -File | Where-Object { $_.Extension -ne '.meta' -and $_.Name -ne 'waov-pick.json' }).Count
+            if ($nDst -lt $nSrc) { throw "ID CHECK 1 failed: $nDst of $nSrc files of $dn landed" }
+            @{ code = [string]$script:SendPick.name; display = $dn; at = (Get-Date).ToString('s') } | ConvertTo-Json | Set-Content (Join-Path $dst 'waov-pick.json') -Encoding UTF8
+            $script:LockedCode = [string]$script:SendPick.name
+            $script:LockMsg += "[v] ID CHECK 1 · $dn ($($script:SendPick.name)) copied, $nSrc of $nSrc files"; Write-Log 'WAOV-I89' "lock: id check 1 ok, copied $($script:SendPick.name) into $dst"
+          } catch { $script:LockOk = $false; $script:LockMsg += "[X] could not copy the avatar into the upload project: $($_.Exception.Message)"; Write-Log 'WAOV-E88' "lock copy: $($_.Exception.Message)" }
+          $script:LockLine.Text = ($script:LockMsg -join "`n")
+        }
         if ($script:LockOk) {
           $script:UpDone[1] = $true; & $upPaint; $script:LockBtn.Content = "[v] C · CONFIRMED · $($script:SendPick.name) · package ready, Unity closed"; $script:LockBtn.Background = '#1F6B3A'; $script:LockBtn.Foreground = '#E6E9F0'; $script:LockLine.Foreground = '#55FF55'
           Write-Log 'WAOV-I89' "lock: $($script:SendPick.name) locked"
@@ -2149,7 +2183,7 @@ function Show-Menu {
     & $upText 'One run per fresh slate. NEW RUN closes Unity and starts again from PREPARE.' '#8C95A8' 13
     $nb = & $upBtn 'NEW RUN'; $nb.Add_Click({ param($s) Play-Beep; $s.IsEnabled = $false; $s.Content = 'RESETTING ...'
       $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.Foreground = '#FFFF55'; & $nestUnder $script:ResetLine $s $g.UpBody
-      & $unityReset { $script:SendPick = $null; foreach ($k in 1..4) { $script:UpDone[$k] = $false }; $script:SignProc = $null; $script:SignT0 = $null
+      & $unityReset { $script:SendPick = $null; $script:LockedCode = ''; foreach ($k in 1..4) { $script:UpDone[$k] = $false }; $script:SignProc = $null; $script:SignT0 = $null
         & $setRunDone $false ''; Write-Log 'WAOV-I86' 'new run: fresh slate'; & $upShow 1 } })
   }
   # 3.27: the QUICK BUILD row lives in the SIGN IN tile from the start: QUICK BUILD (left) + CLOSE UNITY (small, right)
@@ -2183,9 +2217,15 @@ function Show-Menu {
         $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.Foreground = '#FFFF55'; & $nestUnder $script:ResetLine $x $g.UpBody; & $unityReset { & $signNote '[v] Unity closed. Press SIGN IN HERE to start a fresh Unity.' '#55FF55' } })
       [void]$g.UpBody.Children.Add($cb); return
     }
+    $stamp = Join-Path $waovProj ('Assets\WAOV\' + [string]$script:SendPick.name + '\waov-pick.json')
+    if ([string]$script:SendPick.name -ne [string]$script:LockedCode -or -not (Test-Path -LiteralPath $stamp)) {
+      & $signNote "[X] ID CHECK 2 · the picked avatar ($($script:SendPick.name)) is not the one LOCK copied ($($script:LockedCode)). Go back to PREPARE and LOCK it again." '#FF5555'
+      Write-Log 'WAOV-E82' "quick build: id check 2 failed, pick $($script:SendPick.name) locked $($script:LockedCode)"; return
+    }
+    & $signNote "[v] ID CHECK 2 · sending $($script:SendPick.name) to Unity" '#55FF55'
     $waov = Join-Path $env:LOCALAPPDATA 'WAOV'; $script:QbId = [string](Get-Date).Ticks; $script:QbStage = 'sent'; $script:QbT0 = Get-Date
     Remove-Item (Join-Path $waov 'unity-build.json') -Force -ErrorAction SilentlyContinue
-    @{ id = $script:QbId; cmd = 'build-ready'; name = [string]$script:SendPick.name; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'unity-cmd.json') -Encoding UTF8
+    @{ id = $script:QbId; cmd = 'build-ready'; name = [string]$script:SendPick.name; project = [string]$waovProj; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'unity-cmd.json') -Encoding UTF8
     $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'QUICK BUILD ...'
     $script:QbLine = New-Object System.Windows.Controls.TextBlock; $script:QbLine.FontSize = 13; $script:QbLine.Foreground = '#FFFF55'; $script:QbLine.Margin = '0,4,0,0'; $script:QbLine.Text = '[>] QUICK BUILD 10% · asking Unity to get the avatar ready'
     & $nestUnder $script:QbLine $script:QbRow $g.UpBody
@@ -2210,10 +2250,16 @@ function Show-Menu {
       & $setRunDone $true "[X] Last run stopped: $($b.msg)"
       $nr = & $upBtn 'NEW RUN'; $nr.Add_Click({ Play-Beep; & $showNewRun }); return
     }
-    if ($b -and $b.ok -and -not $b.uploaded -and $script:QbStage -eq 'sent') {
+    if ($b -and $b.ok -and -not $b.uploaded -and $script:QbStage -in @('sent', 'slow') -and [string]$b.avatar -ne [string]$script:SendPick.name) {
+      $script:QbTimer.Stop(); $script:QbBtn.IsEnabled = $true; $script:QbBtn.Content = 'QUICK BUILD'
+      & $signNote "[X] ID CHECK 3 · Unity selected '$($b.avatar)', you picked '$($script:SendPick.name)'. Do NOT publish. Press QUICK BUILD again." '#FF5555'
+      Write-Log 'WAOV-E82' "quick build: id check 3 failed, unity $($b.avatar) pick $($script:SendPick.name)"; return
+    }
+    if ($b -and $b.ok -and -not $b.uploaded -and $script:QbStage -in @('sent', 'slow')) {
+      & $signNote "[v] ID CHECK 3 · Unity has $($b.avatar) selected, the one you picked" '#55FF55'
       $script:QbStage = 'ready'; $script:UpDone[3] = $true; & $upPaint
-      & $signNote "[v] $($b.avatar) selected, VRChat SDK open" '#55FF55'
-      if ($script:SendPick -and $b.avatar -and ([string]$b.avatar) -notlike "*$($script:SendPick.name)*" -and ([string]$script:SendPick.name) -notlike "*$($b.avatar)*") { & $signNote "Note: Unity has '$($b.avatar)', you locked '$($script:SendPick.name)'. Check it is the right avatar before you publish." '#C9BE6A' }
+      $dn = $(if ($script:SendPick -and $script:SendPick.display) { [string]$script:SendPick.display } else { [string]$b.avatar })
+      & $signNote "[v] $dn loaded in Unity · $($b.msg) · VRChat SDK open" '#55FF55'
       & $signNote 'Now click Build & Publish in Unity. The widget waits here and catches the upload.' '#FFFF55'
       $script:QbBtn.Content = '[v] READY · CLICK BUILD & PUBLISH IN UNITY'
       Write-Log 'WAOV-I81' "quick build: $($b.avatar) ready, user clicks Build & Publish"
@@ -2234,7 +2280,7 @@ function Show-Menu {
       return
     }
     if (((Get-Date) - $script:QbT0).TotalMinutes -ge 30) { $script:QbTimer.Stop(); & $signNote 'No upload seen in 30 min. Press QUICK BUILD again when you are ready.' '#C9BE6A'; $script:QbBtn.IsEnabled = $true; $script:QbBtn.Content = 'QUICK BUILD' }
-    elseif (-not $b -and ((Get-Date) - $script:QbT0).TotalSeconds -ge 45 -and $script:QbStage -eq 'sent') { $script:QbStage = 'slow'; & $signNote 'Unity has not answered yet. Click the Unity window once so it refreshes.' '#C9BE6A' }
+    elseif (-not $b -and ((Get-Date) - $script:QbT0).TotalSeconds -ge 120 -and $script:QbStage -eq 'sent') { $script:QbStage = 'slow'; & $signNote 'Unity has not answered yet. Click the Unity window once so it refreshes.' '#C9BE6A' }
   }
   $upShow = {
     param([int]$step)

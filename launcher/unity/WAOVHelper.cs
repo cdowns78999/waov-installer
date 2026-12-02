@@ -1,4 +1,4 @@
-// WAOV helper (widget 3.22). Dropped into Assets\Editor by the We Are One Voice widget.
+// WAOV helper (widget 3.34). Dropped into Assets\Editor by the We Are One Voice widget.
 // SIGN IN: only while %LOCALAPPDATA%\WAOV\signin-request.json exists, opens VRChat SDK > Show Control Panel
 // and reports signed in yes/no + display name (unity-status.json).
 // QUICK BUILD: on a "build-ready" command (unity-cmd.json) it selects the avatar in the open scene,
@@ -60,25 +60,63 @@ public static class WAOVHelper
             if (id != "" && id != lastCmd)
             {
                 lastCmd = id;
+                // 3.34: only the Unity that has the WAOV upload project open answers (an older project's Unity stays quiet)
+                string proj = Field(j, "project").Replace("\\\\", "/").Replace("\\", "/").TrimEnd('/');
+                string mine = Path.GetDirectoryName(Application.dataPath).Replace("\\", "/").TrimEnd('/');
+                if (proj != "" && !string.Equals(proj, mine, StringComparison.OrdinalIgnoreCase)) return;
                 if (cmd == "build-ready") BuildReady(id, Field(j, "name"));
             }
         }
         WatchUpload();
     }
 
+    // 3.34: build-ready <code>. The widget copied the avatar files into Assets/WAOV/<code>/.
+    // If that avatar has no scene yet, PREPARE it: humanoid import, new scene, place it, add a VRC Avatar Descriptor.
+    // Then open its scene and select ONLY that avatar. Never falls back to another avatar.
     static void BuildReady(string id, string want)
     {
         Type desc = FindType("VRC.SDK3.Avatars.Components.VRCAvatarDescriptor");
         if (desc == null) { Answer(id, false, "VRChat Avatars SDK not found in this project", "", "", false); return; }
+        if (want == "") { Answer(id, false, "no avatar code was sent", "", "", false); return; }
+        string folder = "Assets/WAOV/" + want;
+        string scene = folder + "/WAOV_" + want + ".unity";
+        bool prepared = false;
+        AssetDatabase.Refresh();
+        if (!AssetDatabase.IsValidFolder(folder)) { Answer(id, false, want + " is not in this project (LOCK & PREPARE copies it)", "", "", false); return; }
+        if (!File.Exists(scene))
+        {
+            string fbx = AssetDatabase.FindAssets("t:Model", new[] { folder }).Select(g => AssetDatabase.GUIDToAssetPath(g))
+                .Where(x => x.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) && x.IndexOf("Quest", StringComparison.OrdinalIgnoreCase) < 0)
+                .OrderByDescending(x => x.IndexOf("/PC/", StringComparison.OrdinalIgnoreCase) >= 0).FirstOrDefault();
+            if (fbx == null) { Answer(id, false, "no .fbx model found for " + want, "", "", false); return; }
+            ModelImporter mi = AssetImporter.GetAtPath(fbx) as ModelImporter;
+            if (mi != null && mi.animationType != ModelImporterAnimationType.Human) { mi.animationType = ModelImporterAnimationType.Human; mi.SaveAndReimport(); }
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.DefaultGameObjects, UnityEditor.SceneManagement.NewSceneMode.Single);
+            GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+            GameObject av = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            av.name = want;
+            Component d = av.AddComponent(desc);
+            try
+            {
+                Animator an = av.GetComponent<Animator>();
+                Transform head = (an != null && an.isHuman) ? an.GetBoneTransform(HumanBodyBones.Head) : null;
+                FieldInfo vp = desc.GetField("ViewPosition", BindingFlags.Public | BindingFlags.Instance);
+                if (vp != null && head != null) vp.SetValue(d, av.transform.InverseTransformPoint(head.position) + new Vector3(0f, 0.06f, 0.1f));
+            }
+            catch { }
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene(), scene);
+            prepared = true;
+        }
+        else UnityEditor.SceneManagement.EditorSceneManager.OpenScene(scene, UnityEditor.SceneManagement.OpenSceneMode.Single);
+        GameObject go = null;
         UnityEngine.Object[] found = UnityEngine.Object.FindObjectsOfType(desc);
-        if (found == null || found.Length == 0) { Answer(id, false, "no avatar with a VRC Avatar Descriptor in the open scene", "", "", false); return; }
-        GameObject go = ((Component)found[0]).gameObject;
-        if (want != "") foreach (UnityEngine.Object o in found) { GameObject g2 = ((Component)o).gameObject; if (g2.name.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0 || want.IndexOf(g2.name, StringComparison.OrdinalIgnoreCase) >= 0) { go = g2; break; } }
+        if (found != null) foreach (UnityEngine.Object o in found) { GameObject g2 = ((Component)o).gameObject; if (g2.name == want) { go = g2; break; } }
+        if (go == null) { Answer(id, false, "could not set up " + want + " (no avatar of that name in its scene)", "", "", false); return; }
         Selection.activeGameObject = go;
         EditorGUIUtility.PingObject(go);
         try { EditorApplication.ExecuteMenuItem("VRChat SDK/Show Control Panel"); } catch { }
         watchName = go.name; watchCmd = id; startId = BlueprintId(go);
-        Answer(id, true, "ready", go.name, startId, false);
+        Answer(id, true, prepared ? "ready, prepared WAOV_" + want : "ready, scene WAOV_" + want, go.name, startId, false);
     }
 
     // the SDK writes blueprintId (avtr_...) on the avatar after the user's Build & Publish succeeds
