@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.16'
+$KitVersion = '3.17'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1797,6 +1797,81 @@ function Show-Menu {
     $i = $(if ($old) { $dp.Children.IndexOf($old) } else { 0 }); if ($old) { $dp.Children.Remove($old) }
     [System.Windows.Controls.DockPanel]::SetDock($sb, 'Right'); [void]$dp.Children.Insert($i, $sb)
   }
+  # ---------- 3.17 SIGN IN HERE: Unity loads in the background, the SDK login comes to the front when ready ----------
+  $script:SignPct = 0; $script:SignStage = @{}; $script:SignT0 = $null; $script:SignFront = $false; $script:SignTimer = $null
+  $signStages = @(@('helper', 10, 'helper placed in the project'), @('proc', 25, 'Unity started'), @('win', 50, 'Unity window up'), @('ready', 75, 'project loaded, helper awake'), @('panel', 90, 'VRChat SDK login open'), @('signed', 100, 'signed in'))
+  $signPaint = {
+    if (-not $script:SignBar) { return }
+    $script:SignBar.Value = $script:SignPct
+    $lines = foreach ($st in $signStages) { if ($script:SignStage[$st[0]]) { "[v] $($st[1])%  $($st[2])" } else { "[ ] $($st[1])%  $($st[2])" } }
+    $script:SignRows.Text = ($lines -join "`n")
+  }
+  $signProject = {
+    $p = $script:SendPick
+    if ($p -and (Test-Path (Join-Path ([string]$p.path) 'Assets'))) { return [string]$p.path }
+    try { $v = @(Get-AvatarChoices | Where-Object { $_.from -eq 'VCC' })[0]; if ($v) { return [string]$v.path } } catch { }
+    return $null
+  }
+  $signFront = {
+    param($proc)
+    if (-not ('Waov.WinFront' -as [type])) { Add-Type -Namespace Waov -Name WinFront -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n);' }
+    if ($proc -and $proc.MainWindowHandle -ne [IntPtr]::Zero) { [void][Waov.WinFront]::ShowWindow($proc.MainWindowHandle, 9); [void][Waov.WinFront]::SetForegroundWindow($proc.MainWindowHandle) }
+  }
+  $signUnity = {
+    param([string]$proj)
+    $hit = Get-CimInstance Win32_Process -Filter "Name='Unity.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine -like "*$proj*" } | Select-Object -First 1
+    if ($hit) { return (Get-Process -Id $hit.ProcessId -ErrorAction SilentlyContinue) }
+    return $null
+  }
+  $signStart = {
+    $script:SignStage = @{}; $script:SignPct = 0; $script:SignFront = $false
+    $proj = & $signProject
+    if (-not $proj) { $script:SignRows.Text = '[X] no VRChat avatar project found · add one in Creator Companion'; $script:SignRows.Foreground = '#FF5555'; Write-Log 'WAOV-E73' 'sign in: no SDK project'; return }
+    $exe = $null; try { $exe = Get-UnityExe } catch { }
+    if (-not $exe) { $script:SignRows.Text = "[X] Unity $UnityVersion not found · press GO on 1 CHECKS"; $script:SignRows.Foreground = '#FF5555'; Write-Log 'WAOV-E74' 'sign in: Unity exe missing'; return }
+    $script:SignRows.Foreground = '#8C95A8'; $script:SignBtn.IsEnabled = $false; $script:SignBtn.Content = 'SIGNING IN ...'
+    $waov = Join-Path $env:LOCALAPPDATA 'WAOV'; New-Item -ItemType Directory -Path $waov -Force | Out-Null
+    Remove-Item (Join-Path $waov 'unity-status.json') -Force -ErrorAction SilentlyContinue
+    @{ project = $proj; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'signin-request.json') -Encoding UTF8
+    try { $ed = Join-Path $proj 'Assets\Editor'; New-Item -ItemType Directory -Path $ed -Force | Out-Null; Copy-Item (Join-Path $Launcher 'unity\WAOVHelper.cs') $ed -Force; $script:SignStage.helper = $true; $script:SignPct = 10 }
+    catch { Write-Log 'WAOV-E75' "sign in: helper copy failed $($_.Exception.Message)" }
+    $script:SignProj = $proj; $script:SignProc = & $signUnity $proj
+    if (-not $script:SignProc) { $script:SignProc = Start-Process -FilePath $exe -ArgumentList @('-projectPath', ('"' + $proj + '"')) -WindowStyle Minimized -PassThru }
+    Write-Log 'WAOV-I76' "sign in: Unity for $proj"
+    $script:SignT0 = Get-Date; & $signPaint
+    if (-not $script:SignTimer) { $script:SignTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SignTimer.Interval = [TimeSpan]::FromSeconds(2); $script:SignTimer.Add_Tick({ & $signTick }) }
+    $script:SignTimer.Start()
+  }
+  $signTick = {
+    $pr = $script:SignProc; if ($pr) { try { $pr.Refresh() } catch { } }
+    if (-not $pr -or $pr.HasExited) { $pr = & $signUnity $script:SignProj; $script:SignProc = $pr }
+    if ($pr -and -not $pr.HasExited) { $script:SignStage.proc = $true; $script:SignPct = [math]::Max($script:SignPct, 25) }
+    if ($pr -and $pr.MainWindowHandle -ne [IntPtr]::Zero) { $script:SignStage.win = $true; $script:SignPct = [math]::Max($script:SignPct, 50) }
+    $sf = Join-Path $env:LOCALAPPDATA 'WAOV\unity-status.json'; $st = $null
+    if (Test-Path $sf) { try { $st = Get-Content $sf -Raw | ConvertFrom-Json; if (([datetime]$st.at).ToUniversalTime() -lt $script:SignT0.ToUniversalTime()) { $st = $null } } catch { $st = $null } }
+    if ($st) { $script:SignStage.ready = $true; $script:SignPct = [math]::Max($script:SignPct, 75) }
+    if ($st -and @('panel', 'signedin') -contains [string]$st.stage) {
+      $script:SignStage.panel = $true; $script:SignPct = [math]::Max($script:SignPct, 90)
+      if (-not $script:SignFront) { $script:SignFront = $true; & $signFront $pr; Write-Log 'WAOV-I77' 'sign in: SDK login pulled to front' }
+    }
+    if ($st -and $st.signedIn) {
+      $script:SignTimer.Stop(); $script:SignStage.signed = $true; $script:SignPct = 100; & $signPaint
+      $script:UpDone[2] = $true; & $upPaint; $script:SignName = [string]$st.name
+      $script:SignBtn.Content = $(if ($script:SignName) { "[v] SIGNED IN as $($script:SignName)" } else { '[v] SIGNED IN' }); $script:SignBtn.Background = '#1F6B3A'; $script:SignBtn.Foreground = '#E6E9F0'
+      Write-Log 'WAOV-I78' "sign in: signed in as $($script:SignName)"
+      try { [void]$w.Activate(); $w.Topmost = $true; $w.Topmost = $false } catch { }
+      $c = & $upBtn 'CONTINUE'; $c.Add_Click({ Play-Beep; & $upShow 3 })
+      return
+    }
+    & $signPaint
+    if ($st -and [string]$st.stage -eq 'nopanel') { $script:SignRows.Text += "`nOpen VRChat SDK > Show Control Panel in Unity yourself." }
+    if (((Get-Date) - $script:SignT0).TotalMinutes -ge 10) {
+      $script:SignTimer.Stop(); $script:SignRows.Foreground = '#C9BE6A'
+      $script:SignRows.Text += "`nUnity is taking long. Open it yourself: VRChat SDK > Show Control Panel, sign in, then press I'M SIGNED IN."
+      $m = & $upBtn "I'M SIGNED IN"; $m.Add_Click({ Play-Beep; $script:UpDone[2] = $true; & $upShow 3 })
+      Write-Log 'WAOV-W76' 'sign in: 10 min, fell back to manual'
+    }
+  }
   $upShow = {
     param([int]$step)
     for ($k = 1; $k -lt $step; $k++) { if (-not $script:UpDone[$k]) { $step = $k; break } }   # never skip an unfinished step
@@ -1807,10 +1882,14 @@ function Show-Menu {
       2 {
         $g.UpHead.Text = 'SIGN IN TO VRCHAT'; $g.UpBody.Children.Clear()
         & $upText "Uploading: $($p.name)" '#E6E9F0' 15
-        & $upText 'Sign in yourself. We never see or keep your password.' '#8C95A8' 13
-        $b = & $upBtn 'OPEN VRCHAT'; $b.Add_Click({ Play-Beep; & $openChrome 'https://vrchat.com/home/login'; Write-Log 'WAOV-I71' 'upload: VRChat sign in page opened' })
-        & $upText 'In Unity: VRChat SDK > Show Control Panel, sign in there too.' '#8C95A8' 13
-        $b2 = & $upBtn "I'M SIGNED IN"; $b2.Add_Click({ Play-Beep; $script:UpDone[2] = $true; & $upShow 3 })
+        & $upText 'You sign in yourself inside the VRChat SDK. We never see or keep your password.' '#8C95A8' 13
+        $b = & $upBtn 'SIGN IN HERE'; $script:SignBtn = $b; $b.Add_Click({ param($s) Play-Beep; & $signStart })
+        $script:SignBar = New-Object System.Windows.Controls.ProgressBar; $script:SignBar.Height = 14; $script:SignBar.Maximum = 100; $script:SignBar.Value = 0
+        $script:SignBar.Foreground = '#FFFF55'; $script:SignBar.Background = '#2A2F3A'; $script:SignBar.BorderThickness = [System.Windows.Thickness]0; $script:SignBar.Margin = '0,4,0,6'
+        [void]$g.UpBody.Children.Add($script:SignBar)
+        $script:SignRows = New-Object System.Windows.Controls.TextBlock; $script:SignRows.FontSize = 13; $script:SignRows.Foreground = '#8C95A8'; $script:SignRows.TextWrapping = 'Wrap'
+        [void]$g.UpBody.Children.Add($script:SignRows)
+        & $signPaint
       }
       3 {
         $g.UpHead.Text = 'FINAL CHECK'; $g.UpBody.Children.Clear()
