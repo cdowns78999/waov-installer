@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.18'
+$KitVersion = '3.19'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -2049,18 +2049,26 @@ $anim.Add_Tick({
   $target = [math]::Min(1.0, ($script:stepIx / $Steps.Count))
   # 3.13: once every check is done the bar sprints to the end instead of crawling
   $stepUp = $(if ($script:stepIx -ge $Steps.Count) { 0.09 } else { 0.015 })
-  if ($script:progress -lt $target) { $script:progress = [math]::Min($target, $script:progress + $stepUp) }
+  # 3.19: eased glide instead of fixed steps, so the cat slows softly as it reaches each check
+  if ($script:progress -lt $target) { $script:progress = [math]::Min($target, $script:progress + [math]::Max($stepUp * 0.4, ($target - $script:progress) * 0.22)) }
   $want = [int][math]::Floor($script:progress * $blockCount)
   $colors = '#FF5555','#FFFF55','#55FF55','#55FFFF','#5555FF','#FF55FF'
   while ($L.Blocks.Children.Count -lt $want) {
     $r = New-Object System.Windows.Shapes.Rectangle; $r.Width = 21; $r.Height = 14; $r.Margin = '0,0,4,0'
-    $r.Fill = $colors[$L.Blocks.Children.Count % $colors.Count]; [void]$L.Blocks.Children.Add($r)
+    $r.Fill = $colors[$L.Blocks.Children.Count % $colors.Count]; $r.Opacity = 0; [void]$L.Blocks.Children.Add($r)
+    # 3.19: each block pops in with a quick fade
+    $fa = New-Object System.Windows.Media.Animation.DoubleAnimation(0, 1, [TimeSpan]::FromMilliseconds(220)); $r.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fa)
   }
+  # 3.19: a soft shimmer runs along the filled blocks
+  $nb = $L.Blocks.Children.Count; if ($nb -gt 0) { $sh = $script:frame % [math]::Max($nb, 1); for ($k = 0; $k -lt $nb; $k++) { $L.Blocks.Children[$k].Height = $(if ($k -eq $sh) { 16 } else { 14 }) } }
   $x = 40 + $script:progress * 700
   [System.Windows.Controls.Canvas]::SetLeft($L.Cat, $x)
   $tw = [math]::Min(160, [math]::Max(0, $x - 40)); $L.Trail.Width = $tw; [System.Windows.Controls.Canvas]::SetLeft($L.Trail, $x - $tw + 6)
   $script:frame++
   $L.Cat.Source = $catFrames[$script:frame % 4]
+  # 3.19: the cat bobs 2 px and the trail breathes, slight motion only
+  [System.Windows.Controls.Canvas]::SetTop($L.Cat, 4 + 2 * [math]::Sin($script:frame * 0.7))
+  $L.Trail.Opacity = 0.8 + 0.2 * [math]::Sin($script:frame * 0.45)
   if ($script:frame % 6 -eq 0) { if ($L.Loading.Opacity -gt 0) { $L.Loading.Opacity = 0 } else { $L.Loading.Opacity = 1 } }
   if ($script:stepIx -ge $Steps.Count -and $script:progress -ge 1.0) {
     $anim.Stop()
