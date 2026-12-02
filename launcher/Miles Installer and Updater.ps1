@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.22'
+$KitVersion = '3.23'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1843,6 +1843,30 @@ function Show-Menu {
     if ($hit) { return (Get-Process -Id $hit.ProcessId -ErrorAction SilentlyContinue) }
     return $null
   }
+  # 3.23 BOOT WATCH: every 5 s for up to 3 min (36 checks). Booted = the main editor window carries the "Unity 2022.3" title
+  # (Unity only sets it after the project is loaded) or the helper has answered. The checks stop as soon as it is booted.
+  $bootCheck = {
+    if ($script:BootDone -or -not $script:SignT0) { return }
+    $script:BootN++
+    $pr = $script:SignProc; $title = ''
+    if ($pr) { try { $pr.Refresh(); $title = [string]$pr.MainWindowTitle } catch { } }
+    $helper = Test-Path (Join-Path $env:LOCALAPPDATA 'WAOV\unity-status.json')
+    $booted = ($title -match 'Unity 20\d\d\.') -or $helper
+    $secs = [int]((Get-Date) - $script:SignT0).TotalSeconds
+    if ($booted) {
+      $script:BootDone = $true; $script:SignStage.win = $true; $script:SignPct = [math]::Max($script:SignPct, 60)
+      if ($script:BootLine) { $script:BootLine.Text = "[v] Unity booted in $secs s (check $($script:BootN) of 36)"; $script:BootLine.Foreground = '#55FF55' }
+      Write-Log 'WAOV-I83' "boot watch: Unity booted in $secs s after $($script:BootN) checks"
+      return
+    }
+    $what = $(if (-not $pr -or $pr.HasExited) { 'waiting for Unity to start' } elseif (-not $title) { 'Unity splash, loading project' } else { "loading: $title" })
+    if ($script:BootLine) { $script:BootLine.Text = "[>] boot check $($script:BootN) of 36 · $what · $secs s" }
+    if ($script:BootN -ge 36) {
+      $script:BootDone = $true
+      if ($script:BootLine) { $script:BootLine.Text = "Unity still loading after 3 min. It keeps going; click the Unity window once if it looks stuck."; $script:BootLine.Foreground = '#C9BE6A' }
+      Write-Log 'WAOV-W83' 'boot watch: 3 min without boot, checks stopped'
+    }
+  }
   $signStart = {
     $script:SignStage = @{}; $script:SignPct = 0; $script:SignFront = $false; $script:SignNoPanel = $false; $script:SignBack = $false; $script:SignPinned = $false
     $proj = & $signProject
@@ -1860,7 +1884,10 @@ function Show-Menu {
     else { & $signFront $script:SignProc; Write-Log 'WAOV-I79' 'sign in: Unity already open, focused once so it loads the helper' }   # 3.22: an open Unity only compiles new scripts when it gets focus
     Write-Log 'WAOV-I76' "sign in: Unity for $proj"
     $script:SignT0 = Get-Date; & $signPaint
-    if (-not $script:SignTimer) { $script:SignTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SignTimer.Interval = [TimeSpan]::FromMilliseconds(250); $script:SignTimer.Add_Tick({ try { $script:SignTick++; if ($script:SignTick % 8 -eq 1) { & $signTick } else { & $signPaint } } catch { Write-Log 'WAOV-E78' "sign in tick: $($_.Exception.Message)" } }) }
+    $script:BootN = 0; $script:BootDone = $false
+    $script:BootLine = New-Object System.Windows.Controls.TextBlock; $script:BootLine.FontSize = 13; $script:BootLine.Foreground = '#FFFF55'; $script:BootLine.Margin = '0,4,0,0'; $script:BootLine.TextWrapping = 'Wrap'
+    [void]$script:SignRows.Children.Add($script:BootLine)
+    if (-not $script:SignTimer) { $script:SignTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SignTimer.Interval = [TimeSpan]::FromMilliseconds(250); $script:SignTimer.Add_Tick({ try { $script:SignTick++; if ($script:SignTick % 20 -eq 1) { & $bootCheck }; if ($script:SignTick % 8 -eq 1) { & $signTick } else { & $signPaint } } catch { Write-Log 'WAOV-E78' "sign in tick: $($_.Exception.Message)" } }) }
     $script:SignTimer.Start()
   }
   $signTick = {
