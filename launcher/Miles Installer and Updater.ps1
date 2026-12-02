@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.24'
+$KitVersion = '3.25'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1845,6 +1845,14 @@ function Show-Menu {
   }
   # 3.23 BOOT WATCH: every 5 s for up to 3 min (36 checks). Booted = the main editor window carries the "Unity 2022.3" title
   # (Unity only sets it after the project is loaded) or the helper has answered. The checks stop as soon as it is booted.
+  # 3.25: sub-task lines sit indented right under the row they belong to
+  $nestUnder = {
+    param($line, $anchor, $panel)
+    if (-not $line -or -not $anchor -or -not $panel) { return }
+    if ($line.Parent) { try { $line.Parent.Children.Remove($line) } catch { } }
+    $i = $panel.Children.IndexOf($anchor); if ($i -lt 0) { [void]$panel.Children.Add($line) } else { $panel.Children.Insert($i + 1, $line) }
+    $line.Margin = '24,0,0,2'; $line.FontSize = 12
+  }
   $bootCheck = {
     if ($script:BootDone -or -not $script:SignT0) { return }
     $script:BootN++
@@ -1853,14 +1861,16 @@ function Show-Menu {
     $helper = Test-Path (Join-Path $env:LOCALAPPDATA 'WAOV\unity-status.json')
     $booted = ($title -match 'Unity 20\d\d\.') -or $helper
     $secs = [int]((Get-Date) - $script:SignT0).TotalSeconds
+    $cur = 'win'; foreach ($st in $signStages) { if (-not $script:SignStage[$st[0]]) { $cur = $st[0]; break } }
     if ($booted) {
+      & $nestUnder $script:BootLine $script:SignRowT['win'] $script:SignRows
       $script:BootDone = $true; $script:SignStage.win = $true; $script:SignPct = [math]::Max($script:SignPct, 60)
       if ($script:BootLine) { $script:BootLine.Text = "[v] Unity booted in $secs s (check $($script:BootN) of 36)"; $script:BootLine.Foreground = '#55FF55' }
       Write-Log 'WAOV-I83' "boot watch: Unity booted in $secs s after $($script:BootN) checks"
       return
     }
     $what = $(if (-not $pr -or $pr.HasExited) { 'waiting for Unity to start' } elseif (-not $title) { 'Unity splash, loading project' } else { "loading: $title" })
-    if ($script:BootLine) { $script:BootLine.Text = "[>] boot check $($script:BootN) of 36 · $what · $secs s" }
+    if ($script:BootLine) { & $nestUnder $script:BootLine $script:SignRowT[$cur] $script:SignRows; $script:BootLine.Text = "boot check $($script:BootN) of 36 · $what · $secs s" }
     if ($script:BootN -ge 36) {
       $script:BootDone = $true
       if ($script:BootLine) { $script:BootLine.Text = "Unity still loading after 3 min. It keeps going; click the Unity window once if it looks stuck."; $script:BootLine.Foreground = '#C9BE6A' }
@@ -1886,7 +1896,7 @@ function Show-Menu {
     $script:SignT0 = Get-Date; & $signPaint
     $script:BootN = 0; $script:BootDone = $false
     $script:BootLine = New-Object System.Windows.Controls.TextBlock; $script:BootLine.FontSize = 13; $script:BootLine.Foreground = '#FFFF55'; $script:BootLine.Margin = '0,4,0,0'; $script:BootLine.TextWrapping = 'Wrap'
-    [void]$script:SignRows.Children.Add($script:BootLine)
+    & $nestUnder $script:BootLine $script:SignRowT['helper'] $script:SignRows
     if (-not $script:SignTimer) { $script:SignTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SignTimer.Interval = [TimeSpan]::FromMilliseconds(250); $script:SignTimer.Add_Tick({ try { $script:SignTick++; if ($script:SignTick % 20 -eq 1) { & $bootCheck }; if ($script:SignTick % 8 -eq 1) { & $signTick } else { & $signPaint } } catch { Write-Log 'WAOV-E78' "sign in tick: $($_.Exception.Message)" } }) }
     $script:SignTimer.Start()
   }
@@ -1942,9 +1952,9 @@ function Show-Menu {
     if (-not $script:ResetTimer) { $script:ResetTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:ResetTimer.Interval = [TimeSpan]::FromSeconds(1)
       $script:ResetTimer.Add_Tick({ try {
         $rs = [int]((Get-Date) - $script:ResetT0).TotalSeconds
-        if ($script:ResetLine) { $script:ResetLine.Text = "[>] RESET $([math]::Min(95, $rs * 5))% · closing Unity ($rs s)" }
+        if ($script:ResetLine) { $script:ResetLine.Text = "$([math]::Min(95, $rs * 5))% · closing Unity ($rs s)" }
         if (-not (& $unityOpen) -or ((Get-Date) - $script:ResetT0).TotalSeconds -ge 20) {
-          if ($script:ResetLine) { $script:ResetLine.Text = '[v] RESET 100% · Unity closed'; $script:ResetLine.Foreground = '#55FF55' }
+          if ($script:ResetLine) { $script:ResetLine.Text = '[v] 100% · Unity closed'; $script:ResetLine.Foreground = '#55FF55' }
           $script:ResetTimer.Stop(); $left = & $unityOpen; Write-Log 'WAOV-I85' "reset: done, Unity still open = $left"
           Remove-Item (Join-Path $env:LOCALAPPDATA 'WAOV\signin-request.json'), (Join-Path $env:LOCALAPPDATA 'WAOV\unity-cmd.json'), (Join-Path $env:LOCALAPPDATA 'WAOV\unity-build.json') -Force -ErrorAction SilentlyContinue
           if ($script:ResetAfter) { & $script:ResetAfter }
@@ -1965,7 +1975,7 @@ function Show-Menu {
     if ($r) { & $upText $r '#E6E9F0' 15 }
     & $upText 'One run per fresh slate. NEW RUN closes Unity and starts again from PREPARE.' '#8C95A8' 13
     $nb = & $upBtn 'NEW RUN'; $nb.Add_Click({ param($s) Play-Beep; $s.IsEnabled = $false; $s.Content = 'RESETTING ...'
-      $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.FontSize = 13; $script:ResetLine.Foreground = '#FFFF55'; [void]$g.UpBody.Children.Add($script:ResetLine)
+      $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.Foreground = '#FFFF55'; & $nestUnder $script:ResetLine $s $g.UpBody
       & $unityReset { $script:SendPick = $null; foreach ($k in 1..4) { $script:UpDone[$k] = $false }; $script:SignProc = $null; $script:SignT0 = $null
         & $setRunDone $false ''; Write-Log 'WAOV-I86' 'new run: fresh slate'; & $upShow 1 } })
   }
@@ -1978,7 +1988,7 @@ function Show-Menu {
       & $signNote 'Another Unity is open. Close it for a fresh slate? (unsaved Unity changes are lost)' '#C9BE6A'
       $cb = New-Object System.Windows.Controls.Button; $cb.Content = 'CLOSE UNITY?'; $cb.Style = $w.FindResource('Px'); $cb.FontSize = 12; $cb.Padding = '8,3'; $cb.HorizontalAlignment = 'Right'; $cb.Margin = '0,4,0,4'
       $cb.Add_Click({ param($x) Play-Beep; $x.IsEnabled = $false; $x.Content = 'CLOSING ...'
-        $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.FontSize = 13; $script:ResetLine.Foreground = '#FFFF55'; [void]$g.UpBody.Children.Add($script:ResetLine); & $unityReset { & $signNote '[v] Unity closed. Press SIGN IN HERE to start a fresh Unity.' '#55FF55' } })
+        $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.Foreground = '#FFFF55'; & $nestUnder $script:ResetLine $x $g.UpBody; & $unityReset { & $signNote '[v] Unity closed. Press SIGN IN HERE to start a fresh Unity.' '#55FF55' } })
       [void]$g.UpBody.Children.Add($cb); return
     }
     $waov = Join-Path $env:LOCALAPPDATA 'WAOV'; $script:QbId = [string](Get-Date).Ticks; $script:QbStage = 'sent'; $script:QbT0 = Get-Date
@@ -1986,7 +1996,7 @@ function Show-Menu {
     @{ id = $script:QbId; cmd = 'build-ready'; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'unity-cmd.json') -Encoding UTF8
     $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'QUICK BUILD ...'
     $script:QbLine = New-Object System.Windows.Controls.TextBlock; $script:QbLine.FontSize = 13; $script:QbLine.Foreground = '#FFFF55'; $script:QbLine.Margin = '0,4,0,0'; $script:QbLine.Text = '[>] QUICK BUILD 10% · asking Unity to get the avatar ready'
-    [void]$g.UpBody.Children.Add($script:QbLine)
+    & $nestUnder $script:QbLine $script:QbBtn $g.UpBody
     Write-Log 'WAOV-I80' 'quick build: build-ready sent'
     if (-not $script:QbTimer) { $script:QbTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:QbTimer.Interval = [TimeSpan]::FromSeconds(1); $script:QbTimer.Add_Tick({ try { & $qbTick } catch { Write-Log 'WAOV-E81' "quick build tick: $($_.Exception.Message)" } }) }
     $script:QbTimer.Start()
@@ -1996,7 +2006,7 @@ function Show-Menu {
     if ($script:QbLine) {
       $pc = switch ($script:QbStage) { 'sent' { [math]::Min(45, 10 + $qs) } 'slow' { [math]::Min(55, 45 + [int]($qs / 10)) } 'ready' { [math]::Min(95, 70 + [int]($qs / 20)) } default { 100 } }
       $what = switch ($script:QbStage) { 'sent' { "waiting for Unity to answer ($qs s)" } 'slow' { "Unity still busy ($qs s)" } 'ready' { "waiting for your Build & Publish ($qs s)" } default { 'done' } }
-      $script:QbLine.Text = "[>] QUICK BUILD $pc% · $what"
+      $script:QbLine.Text = "$pc% · $what"
     }
     $pr = & $signUnity $script:SignProj; if ($pr) { & $signWin; if ([Waov.WinFront2]::IsIconic($pr.MainWindowHandle)) { [void][Waov.WinFront2]::ShowWindow($pr.MainWindowHandle, 4) } }
     $bf = Join-Path $env:LOCALAPPDATA 'WAOV\unity-build.json'; $b = $null
@@ -2020,7 +2030,7 @@ function Show-Menu {
       $url = "https://vrchat.com/home/avatar/$($b.avtr)"; $script:QbUrl = $url
       if ($script:SendPick -and $script:SendPick.path) { $script:VrcCache[[string]$script:SendPick.path] = $true }
       & $signNote "[v] UPLOADED · $($b.avatar) · $($b.avtr)" '#55FF55'
-      if ($script:QbLine) { $script:QbLine.Text = '[v] QUICK BUILD 100% · uploaded'; $script:QbLine.Foreground = '#55FF55' }
+      if ($script:QbLine) { $script:QbLine.Text = '[v] 100% · uploaded'; $script:QbLine.Foreground = '#55FF55' }
       $script:QbBtn.Content = '[v] UPLOADED'; $script:QbBtn.Background = '#1F6B3A'; $script:QbBtn.Foreground = '#E6E9F0'
       $o = & $upBtn 'SEE IT ON VRCHAT'; $o.Tag = $url; $o.Add_Click({ param($s) Play-Beep; & $openChrome ([string]$s.Tag) })
       Write-Log 'WAOV-I82' "quick build: uploaded $($b.avtr)"
