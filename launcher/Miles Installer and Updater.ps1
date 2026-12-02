@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.15'
+$KitVersion = '3.16'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1637,14 +1637,15 @@ function Show-Menu {
         $ko = New-Object System.Windows.Controls.Button; $ko.Content = 'OPEN'; $ko.Tag = [string]$v.url
         $kt = New-Object System.Windows.Controls.TextBlock; $kt.Text = [string]$v.name; $kt.ToolTip = [string]$v.name
         & $rowLook $kd $kt @($ko) 0.72; $ko.Margin = '4,0,0,0'; $kd.LastChildFill = $true
-        $ko.Add_Click({ param($s) Play-Beep; if (& $isDriveFolder ([string]$s.Tag)) { Start-Process ([string]$s.Tag) } })
+        if ($pick) { & $makeSelect $ko ([pscustomobject]@{ name = [string]$v.name; path = [string]$v.url; when = (Get-Date); kind = [string]$v.type }) }
+        else { $ko.Add_Click({ param($s) Play-Beep; if (& $isDriveFolder ([string]$s.Tag)) { Start-Process ([string]$s.Tag) } }) }
         [System.Windows.Controls.DockPanel]::SetDock($ko, 'Right'); [void]$kd.Children.Add($ko)
         [void]$kd.Children.Add($kt); [void]$col.Children.Add($kd)
       }
       if (-not $list.Count -and -not $keptRows.Count) { $e = New-Object System.Windows.Controls.TextBlock; $e.Text = 'none yet'; $e.FontSize = 13; $e.Foreground = '#8C95A8'; [void]$col.Children.Add($e) }
       $keptNames = @{}; foreach ($v in $keptRows) { $keptNames[([string]$v.name).ToLower()] = $true }
       foreach ($a in $list) { if ($keptNames[([string]$a.name).ToLower()]) { continue }; & $addTile3 $a $cols[$k][1] $false $col
-        if ($pick) { & $addUpTick $col.Children[$col.Children.Count - 1] $a $cols[$k][1] } }
+        if ($pick) { & $tileSelect $col.Children[$col.Children.Count - 1] $a $cols[$k][1] } }
       [System.Windows.Controls.Grid]::SetColumn($col, $k); [void]$grid.Children.Add($col)
     }
     [void]$target.Children.Add($grid)
@@ -1776,18 +1777,25 @@ function Show-Menu {
       $b.Opacity = 0; [void]$g.UpBody.Children.Add($b); Fade-In $b
     }
   }
-  # 3.15: the upload tick on a mirrored LIBRARY tile (same logic as the old $upList tick)
-  $addUpTick = {
-    param($tile, $a, [string]$kind)
-    $cb = New-Object System.Windows.Controls.CheckBox; $cb.VerticalAlignment = 'Center'; $cb.Margin = '8,0,0,0'; $cb.Tag = [pscustomobject]@{ name = $a.name; path = $a.path; when = $a.when; kind = $kind }
-    $cb.IsChecked = [bool]($script:SendPick -and $script:SendPick.path -eq $a.path)
-    $cb.Add_Checked({ param($s)
-      $changed = -not ($script:SendPick -and $script:SendPick.path -eq $s.Tag.path)
-      $script:SendPick = $s.Tag; foreach ($o in $script:UpChecks) { if ($o -ne $s -and $o.IsChecked) { $o.IsChecked = $false } }
+  # 3.16: SELECT is the true pick. It sets $script:SendPick (name, path, kind) that every later stair works on
+  $makeSelect = {
+    param($btn, $item)
+    $btn.Content = 'SELECT'; $btn.Tag = $item
+    if ($script:SendPick -and $script:SendPick.path -eq $item.path) { $btn.Background = '#FFFF55' }
+    $script:UpChecks += $btn
+    $btn.Add_Click({ param($s)
+      $it = $s.Tag; $changed = -not ($script:SendPick -and $script:SendPick.path -eq $it.path)
+      $script:SendPick = $it; foreach ($o in $script:UpChecks) { $o.ClearValue([System.Windows.Controls.Control]::BackgroundProperty) }; $s.Background = '#FFFF55'
       if ($changed) { $script:UpDone[2] = $false; $script:UpDone[3] = $false; $script:UpDone[4] = $false }
-      $script:UpDone[1] = $true; Play-Beep; Write-Log 'WAOV-I70' "upload pick: $($s.Tag.kind) $($s.Tag.name)"; & $upShow 2 })
-    $cb.Add_Unchecked({ param($s) if ($script:SendPick -and $script:SendPick.path -eq $s.Tag.path) { $script:SendPick = $null; $script:UpDone[1] = $false; & $upPaint } })
-    $script:UpChecks += $cb; $dp = $tile.Child; [System.Windows.Controls.DockPanel]::SetDock($cb, 'Right'); [void]$dp.Children.Insert(0, $cb)
+      $script:UpDone[1] = $true; Play-Beep; Write-Log 'WAOV-I70' "upload select: $($it.kind) $($it.name)"; & $upShow 2 })
+  }
+  $tileSelect = {
+    param($tile, $a, [string]$kind)
+    $dp = $tile.Child; $old = @($dp.Children | Where-Object { $_ -is [System.Windows.Controls.Button] -and [string]$_.Content -eq 'OPEN' })[0]
+    $sb = New-Object System.Windows.Controls.Button; $sb.Style = $w.FindResource('Px'); $sb.FontSize = 12; $sb.Padding = '6,2'; $sb.Margin = '6,0,0,0'; $sb.VerticalAlignment = 'Center'
+    & $makeSelect $sb ([pscustomobject]@{ name = $a.name; path = $a.path; when = $a.when; kind = $kind })
+    $i = $(if ($old) { $dp.Children.IndexOf($old) } else { 0 }); if ($old) { $dp.Children.Remove($old) }
+    [System.Windows.Controls.DockPanel]::SetDock($sb, 'Right'); [void]$dp.Children.Insert($i, $sb)
   }
   $upShow = {
     param([int]$step)
