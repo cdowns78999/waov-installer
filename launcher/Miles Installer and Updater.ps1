@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.21'
+$KitVersion = '3.22'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1857,6 +1857,7 @@ function Show-Menu {
     catch { Write-Log 'WAOV-E75' "sign in: helper copy failed $($_.Exception.Message)" }
     $script:SignProj = $proj; $script:SignProc = & $signUnity $proj
     if (-not $script:SignProc) { $script:SignProc = Start-Process -FilePath $exe -ArgumentList @('-projectPath', ('"' + $proj + '"')) -PassThru }
+    else { & $signFront $script:SignProc; Write-Log 'WAOV-I79' 'sign in: Unity already open, focused once so it loads the helper' }   # 3.22: an open Unity only compiles new scripts when it gets focus
     Write-Log 'WAOV-I76' "sign in: Unity for $proj"
     $script:SignT0 = Get-Date; & $signPaint
     if (-not $script:SignTimer) { $script:SignTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SignTimer.Interval = [TimeSpan]::FromMilliseconds(250); $script:SignTimer.Add_Tick({ try { $script:SignTick++; if ($script:SignTick % 8 -eq 1) { & $signTick } else { & $signPaint } } catch { Write-Log 'WAOV-E78' "sign in tick: $($_.Exception.Message)" } }) }
@@ -1887,6 +1888,7 @@ function Show-Menu {
       $script:SignBtn.Content = $(if ($script:SignName) { "[v] SIGNED IN as $($script:SignName)" } else { '[v] SIGNED IN' }); $script:SignBtn.Background = '#1F6B3A'; $script:SignBtn.Foreground = '#E6E9F0'
       Write-Log 'WAOV-I78' "sign in: signed in as $($script:SignName)"
       try { [void]$w.Activate(); $w.Topmost = $true; $w.Topmost = $false } catch { }
+      $qb = & $upBtn 'QUICK BUILD'; $script:QbBtn = $qb; $qb.Add_Click({ Play-Beep; try { & $quickBuild } catch { Write-Log 'WAOV-E80' "quick build: $($_.Exception.Message)"; & $signNote "[X] quick build could not start: $($_.Exception.Message)" '#FF5555' } })
       $c = & $upBtn 'CONTINUE'; $c.Add_Click({ Play-Beep; & $upShow 3 })
       return
     }
@@ -1898,6 +1900,47 @@ function Show-Menu {
       $m = & $upBtn "I'M SIGNED IN"; $m.Add_Click({ Play-Beep; $script:UpDone[2] = $true; & $upShow 3 })
       Write-Log 'WAOV-W76' 'sign in: 10 min, fell back to manual'
     }
+  }
+  # ---------- 3.22 QUICK BUILD: the helper selects the avatar and opens the SDK; YOU click Build & Publish (never scripted) ----------
+  $quickBuild = {
+    $waov = Join-Path $env:LOCALAPPDATA 'WAOV'; $script:QbId = [string](Get-Date).Ticks; $script:QbStage = 'sent'; $script:QbT0 = Get-Date
+    Remove-Item (Join-Path $waov 'unity-build.json') -Force -ErrorAction SilentlyContinue
+    @{ id = $script:QbId; cmd = 'build-ready'; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'unity-cmd.json') -Encoding UTF8
+    $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'QUICK BUILD ...'
+    & $signNote '[>] asking Unity to get the avatar ready ...' '#FFFF55'
+    Write-Log 'WAOV-I80' 'quick build: build-ready sent'
+    if (-not $script:QbTimer) { $script:QbTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:QbTimer.Interval = [TimeSpan]::FromSeconds(1); $script:QbTimer.Add_Tick({ try { & $qbTick } catch { Write-Log 'WAOV-E81' "quick build tick: $($_.Exception.Message)" } }) }
+    $script:QbTimer.Start()
+  }
+  $qbTick = {
+    $pr = & $signUnity $script:SignProj; if ($pr) { & $signWin; if ([Waov.WinFront2]::IsIconic($pr.MainWindowHandle)) { [void][Waov.WinFront2]::ShowWindow($pr.MainWindowHandle, 4) } }
+    $bf = Join-Path $env:LOCALAPPDATA 'WAOV\unity-build.json'; $b = $null
+    if (Test-Path $bf) { try { $b = Get-Content $bf -Raw | ConvertFrom-Json; if ([string]$b.id -ne $script:QbId) { $b = $null } } catch { $b = $null } }
+    if ($b -and -not $b.ok) {
+      $script:QbTimer.Stop(); & $signNote "[X] $($b.msg)" '#FF5555'; $script:QbBtn.IsEnabled = $true; $script:QbBtn.Content = 'QUICK BUILD'
+      Write-Log 'WAOV-E82' "quick build: $($b.msg)"; return
+    }
+    if ($b -and $b.ok -and -not $b.uploaded -and $script:QbStage -eq 'sent') {
+      $script:QbStage = 'ready'; $script:UpDone[3] = $true; & $upPaint
+      & $signNote "[v] $($b.avatar) selected, VRChat SDK open" '#55FF55'
+      & $signNote 'Now click Build & Publish in Unity. The widget waits here and catches the upload.' '#FFFF55'
+      $script:QbBtn.Content = '[v] READY · CLICK BUILD & PUBLISH IN UNITY'
+      Write-Log 'WAOV-I81' "quick build: $($b.avatar) ready, user clicks Build & Publish"
+      & $signFront $pr
+    }
+    if ($b -and $b.ok -and $b.uploaded) {
+      $script:QbTimer.Stop(); $script:QbStage = 'uploaded'; $script:UpDone[4] = $true; & $upPaint
+      $url = "https://vrchat.com/home/avatar/$($b.avtr)"; $script:QbUrl = $url
+      if ($script:SendPick -and $script:SendPick.path) { $script:VrcCache[[string]$script:SendPick.path] = $true }
+      & $signNote "[v] UPLOADED · $($b.avatar) · $($b.avtr)" '#55FF55'
+      $script:QbBtn.Content = '[v] UPLOADED'; $script:QbBtn.Background = '#1F6B3A'; $script:QbBtn.Foreground = '#E6E9F0'
+      $o = & $upBtn 'SEE IT ON VRCHAT'; $o.Tag = $url; $o.Add_Click({ param($s) Play-Beep; & $openChrome ([string]$s.Tag) })
+      Write-Log 'WAOV-I82' "quick build: uploaded $($b.avtr)"
+      try { [void]$w.Activate(); $w.Topmost = $true; $w.Topmost = $false } catch { }
+      return
+    }
+    if (((Get-Date) - $script:QbT0).TotalMinutes -ge 30) { $script:QbTimer.Stop(); & $signNote 'No upload seen in 30 min. Press QUICK BUILD again when you are ready.' '#C9BE6A'; $script:QbBtn.IsEnabled = $true; $script:QbBtn.Content = 'QUICK BUILD' }
+    elseif (-not $b -and ((Get-Date) - $script:QbT0).TotalSeconds -ge 45 -and $script:QbStage -eq 'sent') { $script:QbStage = 'slow'; & $signNote 'Unity has not answered yet. Click the Unity window once so it refreshes.' '#C9BE6A' }
   }
   $upShow = {
     param([int]$step)
