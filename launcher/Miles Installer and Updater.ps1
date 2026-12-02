@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.30'
+$KitVersion = '3.31'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -632,15 +632,21 @@ function Show-Menu {
       } else {
         $btn = New-Object System.Windows.Controls.Button
         $btn.Style = $w.FindResource('Px'); $btn.Tag = $t
-        $btn.Width = 40; $btn.Height = 32; $btn.Padding = '0'; $btn.Margin = '0'; $btn.FontSize = 14
+        $btn.MinWidth = 40; $btn.Height = 32; $btn.Padding = '8,0'; $btn.Margin = '0'; $btn.FontSize = 14
         $needHub = ($t.Key -eq 'Unity' -and -not $script:ToolState['UnityHub'])
         $noWinget = (-not (Get-Command winget -ErrorAction SilentlyContinue)) -and $t.Winget
-        $why = 'missing'
-        if ($needHub) { $btn.Content = '--'; $btn.IsEnabled = $false; $why = 'needs Hub' }
+        $rs = [string]$script:RowState[$t.Key]; if (-not $rs) { $rs = 'missing' }
+        $why = 'missing'; $whyCol = '#FFFF55'
+        # 3.31 row flow: INSTALL -> installing NN% -> CHECK INSTALLED -> (RECHECK INSTALL) -> [v]
+        if ($rs -eq 'installing') { $btn.Content = '...'; $btn.IsEnabled = $false; $why = 'installing now ' + [string]$script:RowPct[$t.Key] }
+        elseif ($rs -eq 'done-unchecked') { $btn.Content = 'CHECK INSTALLED'; $why = 'install finished' }
+        elseif ($rs -eq 'still-missing') { $btn.Content = 'RECHECK INSTALL'; $why = 'still missing'; $whyCol = '#FF5555' }
+        elseif ($needHub) { $btn.Content = '--'; $btn.IsEnabled = $false; $why = 'needs Hub' }
         elseif ($noWinget -or $script:GetIt[$t.Key]) { $btn.Content = 'WEB' }
-        else { $btn.Content = 'GET' }
+        else { $btn.Content = 'INSTALL' }
         $btn.Add_Click({ param($s, $e) Play-Beep; & $installTool $s })
-        $st = New-Object System.Windows.Controls.TextBlock; $st.Text = $why; $st.FontSize = 18; $st.Foreground = '#FFFF55'; $st.VerticalAlignment = 'Center'; $st.Margin = '0,0,10,0'
+        $st = New-Object System.Windows.Controls.TextBlock; $st.Text = $why; $st.FontSize = 18; $st.Foreground = $whyCol; $st.VerticalAlignment = 'Center'; $st.Margin = '0,0,10,0'
+        $script:RowPctText[$t.Key] = $st
         [System.Windows.Controls.DockPanel]::SetDock($btn, 'Right'); [System.Windows.Controls.DockPanel]::SetDock($st, 'Right')
         [void]$row.Children.Add($btn); [void]$row.Children.Add($st)
       }
@@ -663,8 +669,14 @@ function Show-Menu {
       if ($info[0] -eq 'VRChat Avatar SDK' -and -not $info[1]) {
         # 3.30: one click makes an avatar project with the VRChat SDK (vpm), WEB opens the VCC page if that failed
         $sb = New-Object System.Windows.Controls.Button; $sb.Style = $w.FindResource('Px'); $sb.Width = 40; $sb.Height = 32; $sb.Padding = '0'; $sb.FontSize = 14
-        $sb.Content = $(if ($script:SdkWeb) { 'WEB' } else { 'GET' }); $sb.IsEnabled = -not ($script:SdkTimer -and $script:SdkTimer.IsEnabled)
-        $sb.Add_Click({ param($x) Play-Beep; if ([string]$x.Content -eq 'WEB') { Start-Process 'https://vrchat.com/download/vcc' } else { $x.IsEnabled = $false; & $sdkFix } })
+        $srs = [string]$script:RowState['SDK']; $sb.MinWidth = 40; $sb.Width = [double]::NaN; $sb.Padding = '8,0'
+        if ($srs -eq 'installing') { $sb.Content = '...'; $sb.IsEnabled = $false; $h.Text = 'installing now ' + [string]$script:RowPct['SDK'] }
+        elseif ($srs -eq 'done-unchecked') { $sb.Content = 'CHECK INSTALLED'; $h.Text = 'install finished' }
+        elseif ($srs -eq 'still-missing') { $sb.Content = 'RECHECK INSTALL'; $h.Text = 'still missing'; $h.Foreground = '#FF5555' }
+        elseif ($script:SdkWeb) { $sb.Content = 'WEB' } else { $sb.Content = 'INSTALL' }
+        $script:RowPctText['SDK'] = $h
+        $sb.Add_Click({ param($x) Play-Beep; $c = [string]$x.Content
+          if ($c -eq 'WEB') { Start-Process 'https://vrchat.com/download/vcc' } elseif ($c -like '*CHECK*') { & $rowCheck 'SDK' } else { $x.IsEnabled = $false; & $sdkFix } })
         [System.Windows.Controls.DockPanel]::SetDock($sb, 'Right'); [void]$r.Children.Add($sb)
       } else {
       $slot = New-Object System.Windows.Controls.Border; $slot.Width = 40
@@ -679,7 +691,7 @@ function Show-Menu {
     }
     if ($paintDots) { & $paintDots }
   }
-  $script:GetIt = @{}
+  $script:GetIt = @{}; $script:RowState = @{}; $script:RowPct = @{}; $script:RowPctText = @{}
   $script:Queue = @(); $script:QPos = 0; $script:QProc = $null; $script:QPhase = ''; $script:QStart = Get-Date; $script:QTimer2 = $null
   $setBar = {
     param([double]$f, [string]$txt)
@@ -708,8 +720,9 @@ function Show-Menu {
     return $true
   }
   $runQueue = {
-    param($keys)
+    param($keys, [bool]$auto)
     if ($script:QTimer2 -and $script:QTimer2.IsEnabled) { return }
+    $script:QAuto = $auto
     $script:Queue = @($keys | Where-Object { $_ }); $script:QPos = 0; $script:QProc = $null; $script:QFail = @()
     if (-not $script:Queue.Count) { & $setBar 1 '[v] All set'; return }
     $g.Go.IsEnabled = $false
@@ -717,8 +730,8 @@ function Show-Menu {
     $script:QTimer2.Add_Tick({
       $finish = {
         $script:QTimer2.Stop(); $g.Go.IsEnabled = $true
-        if ($script:QFail.Count) { $g.GoText.Text = 'Some tools need the GET IT button: ' + ($script:QFail -join ', ') } else { $g.GoText.Text = '[v] All set' }
-        & $setBar 1 ''; & $render1
+        $msg = $(if (-not $script:QAuto) { 'Install finished. Press CHECK INSTALLED on the row.' } elseif (@($Tools | Where-Object { -not $script:ToolState[$_.Key] }).Count) { 'Still missing: RECHECK INSTALL or WEB on the red rows' } else { '[v] All set' })
+        & $render1; & $setBar 1 $msg
       }
       if (-not $script:QProc) {
         while ($script:QPos -lt $script:Queue.Count -and (Test-Tool $script:Queue[$script:QPos])) { $script:ToolState[$script:Queue[$script:QPos]] = $true; $script:QPos++ }
@@ -726,20 +739,22 @@ function Show-Menu {
         $k = $script:Queue[$script:QPos]; $lab = ($Tools | Where-Object { $_.Key -eq $k }).Label
         if ($k -eq 'Unity' -and -not (Test-Tool 'UnityHub')) { $script:QFail += $lab; $script:GetIt[$k] = $true; Write-Log 'WAOV-E14' "$lab skipped, Unity Hub is not installed"; $script:QPos++; return }
         if (-not (& $startPhase)) { $script:QFail += $lab; $script:GetIt[$k] = $true; Write-Log 'WAOV-E14' "$lab could not start, GET IT offered"; $script:QPos++; & $render1; return }
+        $script:RowState[$k] = 'installing'; $script:RowPct[$k] = '0%'; & $render1
         return
       }
       $k = $script:Queue[$script:QPos]; $lab = ($Tools | Where-Object { $_.Key -eq $k }).Label
       $secs = ((Get-Date) - $script:QStart).TotalSeconds
+      $script:RowPct[$k] = '{0}% · {1} s' -f [int](100 * [math]::Min(0.9, $secs / 150)), [int]$secs; if ($script:RowPctText[$k]) { $script:RowPctText[$k].Text = 'installing now ' + $script:RowPct[$k] }
       & $setBar (($script:QPos + [math]::Min(0.9, $secs / 150)) / $script:Queue.Count) ("{0} of {1}: installing {2} ..." -f ($script:QPos + 1), $script:Queue.Count, $lab)
       if ($script:QProc.HasExited) {
         if ($DryRun) { $script:DrySet[$k] = $true }
         $ok = Test-Tool $k
         if (-not $ok -and $k -eq 'Python' -and $script:QPhase -eq 'winget' -and (Get-PythonExe)) { if (& $startPhase) { return } }   # Python is in, now add gdown and pillow
-        $script:ToolState[$k] = $ok
-        if ($ok) { Write-Log 'WAOV-I14' "$lab installed by the buyer's GO click and verified" }
-        else { Write-Log 'WAOV-E14' "$lab install failed (exit $($script:QProc.ExitCode)), GET IT offered"; $script:GetIt[$k] = $true; $script:QFail += $lab }
+        Write-Log 'WAOV-I14' "$lab install step finished (exit $($script:QProc.ExitCode))"
+        $script:RowState[$k] = 'done-unchecked'; $script:RowPct[$k] = '100%'
+        if (-not $ok) { $script:QFail += $lab }
         $script:QProc = $null; $script:QPos++
-        & $render1
+        if ($script:QAuto) { & $rowCheck $k } else { & $render1 }
       }
     })
     $script:QTimer2.Start()
@@ -748,19 +763,19 @@ function Show-Menu {
   $script:SdkWeb = $false
   $sdkFix = {
     if ($script:SdkTimer -and $script:SdkTimer.IsEnabled) { return }
-    $script:SdkStep = 0; $script:SdkProc = $null; $script:SdkT0 = Get-Date
+    $script:SdkStep = 0; $script:SdkProc = $null; $script:SdkT0 = Get-Date; $script:RowState['SDK'] = 'installing'; $script:RowPct['SDK'] = '0%'; & $render1
     $script:SdkTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SdkTimer.Interval = [TimeSpan]::FromSeconds(1)
     $script:SdkTimer.Add_Tick({ try {
       $vpm = Join-Path $env:USERPROFILE '.dotnet\tools\vpm.exe'
       $dotnet = $(if (Get-Command dotnet -ErrorAction SilentlyContinue) { 'dotnet' } elseif (Test-Path "$env:ProgramFiles\dotnet\dotnet.exe") { "$env:ProgramFiles\dotnet\dotnet.exe" } else { $null })
       $projRoot = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'WAOV projects'
       $secs = [int]((Get-Date) - $script:SdkT0).TotalSeconds
-      if ($script:SdkProc -and -not $script:SdkProc.HasExited) { & $setBar ([math]::Min(0.95, ($script:SdkStep + [math]::Min(0.9, $secs / 120)) / 4)) ("SDK project {0} of 4: {1} ... {2} s" -f ($script:SdkStep + 1), $script:SdkLabel, $secs); return }
+      if ($script:SdkProc -and -not $script:SdkProc.HasExited) { $script:RowPct['SDK'] = '{0}% · {1} s' -f [int](100 * [math]::Min(0.95, ($script:SdkStep + [math]::Min(0.9, $secs / 120)) / 4)), $secs; if ($script:RowPctText['SDK']) { $script:RowPctText['SDK'].Text = 'installing now ' + $script:RowPct['SDK'] }; & $setBar ([math]::Min(0.95, ($script:SdkStep + [math]::Min(0.9, $secs / 120)) / 4)) ("SDK project {0} of 4: {1} ... {2} s" -f ($script:SdkStep + 1), $script:SdkLabel, $secs); return }
       $script:SdkProc = $null
       $run = { param([string]$f, [string[]]$a, [string]$lab) $script:SdkLabel = $lab; $script:SdkT0 = Get-Date; Write-Log 'WAOV-I19' "sdk: $lab"
         if ($DryRun) { $f = 'cmd.exe'; $a = @('/c', 'timeout /t 2 >nul') }
         $script:SdkProc = Start-Process -FilePath $f -ArgumentList $a -PassThru -WindowStyle Hidden }
-      $fail = { param([string]$why) $script:SdkTimer.Stop(); $script:SdkWeb = $true; & $render1; Write-Log 'WAOV-E19' "sdk project: $why"; & $setBar 1 "SDK project could not be made ($why). WEB opens the VCC page. (WAOV-E19)" }
+      $fail = { param([string]$why) $script:SdkTimer.Stop(); $script:SdkWeb = $true; $script:RowState['SDK'] = 'still-missing'; & $render1; Write-Log 'WAOV-E19' "sdk project: $why"; & $setBar 1 "SDK project could not be made ($why). WEB opens the VCC page. (WAOV-E19)" }
       switch ($script:SdkStep) {
         0 { $script:SdkStep = 1; if (-not $dotnet -and -not (Test-Path $vpm)) { if (-not (Get-Command winget -ErrorAction SilentlyContinue) -and -not $DryRun) { & $fail 'winget is missing'; return }; & $run 'winget' @('install', '--id', 'Microsoft.DotNet.SDK.8', '--exact', '--silent', '--accept-package-agreements', '--accept-source-agreements') 'installing .NET 8' } }
         1 { $script:SdkStep = 2; if (-not (Test-Path $vpm)) { if (-not $dotnet -and -not $DryRun) { & $fail '.NET 8 did not install'; return }; & $run $(if ($dotnet) { $dotnet } else { 'dotnet' }) @('tool', 'install', '--global', 'vrchat.vpm.cli') 'installing vpm' } }
@@ -769,16 +784,29 @@ function Show-Menu {
             if (Test-Path (Join-Path $projRoot 'WAOV Avatar Project')) { Write-Log 'WAOV-I19' 'sdk: WAOV Avatar Project already there, not overwritten' }
             else { & $run $vpm @('new', '"WAOV Avatar Project"', 'Avatar', '-p', ('"' + $projRoot + '"')) 'making WAOV Avatar Project (about 1 minute)' } }
         4 { $script:SdkTimer.Stop()
-            if ($DryRun -or (Test-SdkProject)) { $script:SdkWeb = $false; Write-Log 'WAOV-I17' 'VRChat Avatar SDK project made by the GET click'; & $render1; & $setBar 1 '[v] VRChat Avatar SDK project ready' }
-            else { & $fail 'the new project did not show in VCC' } }
+            $script:RowState['SDK'] = 'done-unchecked'; Write-Log 'WAOV-I19' 'sdk: install steps finished, waiting for CHECK INSTALLED'
+            if ($script:SdkAuto) { $script:SdkAuto = $false; & $rowCheck 'SDK' } else { & $render1; & $setBar 1 'SDK project steps finished. Press CHECK INSTALLED.' } }
       }
     } catch { Write-Log 'WAOV-E19' "sdk tick: $($_.Exception.Message)" } })
     $script:SdkTimer.Start()
+  }
+  # 3.31: CHECK INSTALLED / RECHECK INSTALL = the real check again, then green or red
+  $rowCheck = {
+    param([string]$key)
+    $ok = $(if ($key -eq 'SDK') { [bool](Test-SdkProject) } else { [bool](Test-Tool $key) })
+    $lab = $(if ($key -eq 'SDK') { 'VRChat Avatar SDK project' } else { ($Tools | Where-Object { $_.Key -eq $key }).Label })
+    if ($key -ne 'SDK') { $script:ToolState[$key] = $ok }
+    $script:RowState[$key] = $(if ($ok) { 'ok' } else { 'still-missing' })
+    if ($ok) { Write-Log $(if ($key -eq 'SDK') { 'WAOV-I17' } else { 'WAOV-I14' }) "$lab checked after install: verified"; if ($key -eq 'SDK') { $script:SdkWeb = $false } }
+    else { Write-Log $(if ($key -eq 'SDK') { 'WAOV-E19' } else { 'WAOV-E14' }) "$lab checked after install: still missing" }
+    & $render1
+    if ($ok) { & $setBar 1 "[v] $lab verified" } else { & $setBar 1 "$lab still missing. RECHECK INSTALL, or WEB to get it by hand." }
   }
   $installTool = {
     param($btn)
     $t = $btn.Tag
     if ([string]$btn.Content -eq 'WEB') { Start-Process $t.Page; return }
+    if ([string]$btn.Content -like '*CHECK*') { & $rowCheck $t.Key; return }
     & $runQueue @($t.Key)
   }
 
@@ -998,8 +1026,8 @@ function Show-Menu {
   $g.Go.Add_Click({
     Play-Beep
     $keys = @($Tools | Where-Object { -not $script:ToolState[$_.Key] } | ForEach-Object { $_.Key })
-    if ($keys.Count) { & $runQueue $keys }
-    elseif (-not (Test-SdkProject) -and $script:ToolState['Unity']) { & $sdkFix }   # 3.30: GO also makes the SDK project
+    if ($keys.Count) { & $runQueue $keys $true }
+    elseif (-not (Test-SdkProject) -and $script:ToolState['Unity']) { $script:SdkAuto = $true; & $sdkFix }   # 3.30: GO also makes the SDK project
     else { $script:Skip1 = $true; & $go 2 }
   })
   # SYNC also CATCHES (2026-11-14): after a Google Drive download the script has a break (the browser saves the zip).
