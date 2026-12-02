@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.31'
+$KitVersion = '3.32'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1632,8 +1632,8 @@ function Show-Menu {
     param([string]$kind)
     $dir = Join-Path $AssetsRoot $kindDir[$kind]; $out = @()
     foreach ($d in @(Get-ChildItem $dir -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'unpacked.json') })) {
-      $when = $d.LastWriteTime; try { $u = Get-Content (Join-Path $d.FullName 'unpacked.json') -Raw | ConvertFrom-Json; if ($u.at) { $when = [datetime]$u.at } } catch { }
-      $out += [pscustomobject]@{ name = $d.Name; path = $d.FullName; when = $when; kind = $kind }
+      $when = $d.LastWriteTime; $disp = ''; try { $u = Get-Content (Join-Path $d.FullName 'unpacked.json') -Raw | ConvertFrom-Json; if ($u.at) { $when = [datetime]$u.at }; if ($u.display) { $disp = [string]$u.display } } catch { }
+      $out += [pscustomobject]@{ name = $d.Name; path = $d.FullName; when = $when; kind = $kind; display = $disp }
     }
     return @($out | Sort-Object when -Descending)
   }
@@ -1671,7 +1671,7 @@ function Show-Menu {
       }
     }
     $sp = New-Object System.Windows.Controls.StackPanel
-    $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = [string]$a.name; $t1.FontSize = 15; $t1.Foreground = '#E6E9F0'; $t1.TextTrimming = 'CharacterEllipsis'
+    $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = $(if ($a.display) { [string]$a.display } else { [string]$a.name }); $t1.ToolTip = [string]$a.name; $t1.FontSize = 15; $t1.Foreground = '#E6E9F0'; $t1.TextTrimming = 'CharacterEllipsis'
     $l1 = New-Object System.Windows.Controls.StackPanel; $l1.Orientation = 'Horizontal'; [void]$l1.Children.Add($t1)
     if ($script:NewNames[[string]$a.name]) { $nt = New-Object System.Windows.Controls.TextBlock; $nt.Text = '  NEW'; $nt.Foreground = '#55FF55'; $nt.FontSize = 12; $nt.VerticalAlignment = 'Center'; [void]$l1.Children.Add($nt) }
     [void]$sp.Children.Add($l1)
@@ -1698,6 +1698,9 @@ function Show-Menu {
       $list = @(& $listAssets $cols[$k][1])
       # 3.8: rows added with SYNC on the DOWNLOAD tab (kept.json) sit here with their OPEN DOWNLOAD button
       $keptRows = @(foreach ($kv in @($script:Kept.GetEnumerator())) { $v = $kv.Value; if ($v -is [psobject] -and $v.url -and [string]$v.type -eq $cols[$k][1]) { $v } })
+      # 3.32: ONE row per avatar. When the avatar is on this PC (its Drive folder name is in unpacked.json), only the local row shows
+      $here = @{}; foreach ($a in $list) { foreach ($nm in @([string]$a.name, [string]$a.display)) { if ($nm) { $here[$nm.ToLower()] = $true } } }
+      $keptRows = @($keptRows | Where-Object { -not $here[([string]$_.name).ToLower()] })
       $h = New-Object System.Windows.Controls.TextBlock; $h.Text = "$($cols[$k][0])  $($list.Count + $keptRows.Count)"; $h.FontSize = 14; $h.FontWeight = 'Bold'; $h.Foreground = '#FFFF55'; $h.Margin = '0,0,0,6'
       [void]$col.Children.Add($h)
       $localNames = @{}; foreach ($a in $list) { $localNames[([string]$a.name).ToLower()] = $true }
@@ -1841,7 +1844,7 @@ function Show-Menu {
       $cb.Add_Unchecked({ param($s) if ($script:SendPick -and $script:SendPick.path -eq $s.Tag.path) { $script:SendPick = $null; $script:UpDone[1] = $false; & $upPaint } })
       $script:UpChecks += $cb; [System.Windows.Controls.DockPanel]::SetDock($cb, 'Right'); [void]$dp.Children.Add($cb)
       $sp = New-Object System.Windows.Controls.StackPanel
-      $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = [string]$a.name; $t1.FontSize = 15; $t1.Foreground = '#E6E9F0'; $t1.TextTrimming = 'CharacterEllipsis'; [void]$sp.Children.Add($t1)
+      $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = $(if ($a.display) { [string]$a.display } else { [string]$a.name }); $t1.ToolTip = [string]$a.name; $t1.FontSize = 15; $t1.Foreground = '#E6E9F0'; $t1.TextTrimming = 'CharacterEllipsis'; [void]$sp.Children.Add($t1)
       $l2 = New-Object System.Windows.Controls.StackPanel; $l2.Orientation = 'Horizontal'
       $t2 = New-Object System.Windows.Controls.TextBlock; $t2.Text = "downloaded $($a.when.ToString('MM/dd'))"; $t2.FontSize = 13; $t2.Foreground = '#8C95A8'; [void]$l2.Children.Add($t2)
       if ($kind -ne 'item') { $up = & $vrcUploaded ([string]$a.path) $kind; $vr = New-Object System.Windows.Controls.TextBlock; $vr.FontSize = 13; $vr.Text = $(if ($up) { '  ·  VRChat: uploaded' } else { '  ·  VRChat: not yet' }); $vr.Foreground = $(if ($up) { '#55FF55' } else { '#C9BE6A' }); [void]$l2.Children.Add($vr) }

@@ -36,6 +36,7 @@ LINK_RE = re.compile(r'^https://drive\.google\.com/[A-Za-z0-9/_\-?=&%.#]+$')
 
 STATUS = {'stage': 'start', 'pct': 0.0, 'line': 'starting ...', 'done': False, 'ok': None, 'items': []}
 STATUS_PATH = None
+DISPLAY = {}   # 3.32: avatar code -> Drive folder name without the 'WAOV-A_ ' prefix
 
 
 def write_status(**kw):
@@ -98,6 +99,9 @@ def download(link, tmp, assets=None):
                     mm = NAME_RE.match(base)
                     if not fn.lower().endswith('.zip') or not mm:
                         continue
+                    parent = os.path.basename(os.path.dirname(str(getattr(f, 'path', '') or '')))
+                    if parent:
+                        DISPLAY[base] = re.sub(r'^WAOV-[A-Z]_\s*', '', parent).strip() or parent
                     if os.path.exists(os.path.join(assets, FOLDERS[mm.group(1)], base, 'unpacked.json')):
                         here.append(os.path.join(tmp, '_here', base + '.zip'))   # name only, file_asset sees it is unpacked
                     else:
@@ -242,6 +246,18 @@ def file_asset(zpath, assets_root, kit, step_pct, step_w, tag=''):
         with open(os.path.join(d, 'unpacked.json'), 'w', encoding='utf-8') as f:
             json.dump({'name': base, 'type': TYPES[prefix], 'sha256': sha256(dest_zip),
                        'at': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'), 'kitVersion': kit, 'files': listing}, f, indent=2)
+    disp = DISPLAY.get(base)
+    if disp:
+        up = os.path.join(d, 'unpacked.json')
+        try:
+            with open(up, encoding='utf-8') as f:
+                uj = json.load(f)
+            if uj.get('display') != disp:
+                uj['display'] = disp
+                with open(up, 'w', encoding='utf-8') as f:
+                    json.dump(uj, f, indent=2)
+        except Exception:
+            pass
     write_status(stage='image', pct=step_pct + step_w * 0.8, line='%smaking the feature image for %s ...' % (tag, base))
     feat = os.path.join(d, 'feature.png')
     source = 'existing'
