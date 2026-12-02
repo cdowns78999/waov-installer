@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.23'
+$KitVersion = '3.24'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1928,24 +1928,84 @@ function Show-Menu {
       Write-Log 'WAOV-W76' 'sign in: 10 min, fell back to manual'
     }
   }
+  # ---------- 3.24 FRESH SLATE: one shared reset script, run-once lock, NEW RUN ----------
+  $runFile = Join-Path $env:LOCALAPPDATA 'WAOV\run-state.json'
+  $script:RunDone = $false; try { if (Test-Path $runFile) { $script:RunDone = [bool](Get-Content $runFile -Raw | ConvertFrom-Json).done } } catch { }
+  $unityOpen = { [bool](Get-Process -Name 'Unity' -ErrorAction SilentlyContinue) }
+  # asks every Unity editor to close, waits up to 10 s, then hard-stops what is left (Unity.exe + Unity Hub only)
+  $unityReset = {
+    param([scriptblock]$after)
+    $cmd = "`$u = Get-Process -Name Unity -ErrorAction SilentlyContinue; foreach (`$p in `$u) { try { [void]`$p.CloseMainWindow() } catch { } }; `$t = 0; while ((Get-Process -Name Unity -ErrorAction SilentlyContinue) -and `$t -lt 10) { Start-Sleep 1; `$t++ }; Get-Process -Name 'Unity', 'Unity Hub' -ErrorAction SilentlyContinue | Stop-Process -Force"
+    Start-Process powershell -ArgumentList @('-NoProfile', '-WindowStyle', 'Hidden', '-Command', $cmd) -WindowStyle Hidden
+    Write-Log 'WAOV-I84' 'reset: closing every Unity (soft, then hard after 10 s)'
+    $script:ResetAfter = $after; $script:ResetT0 = Get-Date
+    if (-not $script:ResetTimer) { $script:ResetTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:ResetTimer.Interval = [TimeSpan]::FromSeconds(1)
+      $script:ResetTimer.Add_Tick({ try {
+        $rs = [int]((Get-Date) - $script:ResetT0).TotalSeconds
+        if ($script:ResetLine) { $script:ResetLine.Text = "[>] RESET $([math]::Min(95, $rs * 5))% · closing Unity ($rs s)" }
+        if (-not (& $unityOpen) -or ((Get-Date) - $script:ResetT0).TotalSeconds -ge 20) {
+          if ($script:ResetLine) { $script:ResetLine.Text = '[v] RESET 100% · Unity closed'; $script:ResetLine.Foreground = '#55FF55' }
+          $script:ResetTimer.Stop(); $left = & $unityOpen; Write-Log 'WAOV-I85' "reset: done, Unity still open = $left"
+          Remove-Item (Join-Path $env:LOCALAPPDATA 'WAOV\signin-request.json'), (Join-Path $env:LOCALAPPDATA 'WAOV\unity-cmd.json'), (Join-Path $env:LOCALAPPDATA 'WAOV\unity-build.json') -Force -ErrorAction SilentlyContinue
+          if ($script:ResetAfter) { & $script:ResetAfter }
+        } } catch { Write-Log 'WAOV-E85' "reset tick: $($_.Exception.Message)" } }) }
+    $script:ResetTimer.Start()
+  }
+  $setRunDone = {
+    param([bool]$done, [string]$result)
+    $script:RunDone = $done; $script:RunResult = $result
+    try { @{ done = $done; result = $result; at = (Get-Date).ToString('s') } | ConvertTo-Json | Set-Content $runFile -Encoding UTF8 } catch { }
+    foreach ($st in @($g.UpPrep, $g.UpSign, $g.UpFinal, $g.UpSee)) { $st.IsEnabled = -not $done }
+  }
+  # after one run the only thing to press is NEW RUN
+  $showNewRun = {
+    $g.UpHead.Text = 'RUN FINISHED'; $g.UpTabs.Visibility = 'Collapsed'; $g.UpBody.Children.Clear()
+    foreach ($st in @($g.UpPrep, $g.UpSign, $g.UpFinal, $g.UpSee)) { $st.IsEnabled = $false }
+    $r = [string]$script:RunResult; if (-not $r) { try { $r = [string](Get-Content $runFile -Raw | ConvertFrom-Json).result } catch { } }
+    if ($r) { & $upText $r '#E6E9F0' 15 }
+    & $upText 'One run per fresh slate. NEW RUN closes Unity and starts again from PREPARE.' '#8C95A8' 13
+    $nb = & $upBtn 'NEW RUN'; $nb.Add_Click({ param($s) Play-Beep; $s.IsEnabled = $false; $s.Content = 'RESETTING ...'
+      $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.FontSize = 13; $script:ResetLine.Foreground = '#FFFF55'; [void]$g.UpBody.Children.Add($script:ResetLine)
+      & $unityReset { $script:SendPick = $null; foreach ($k in 1..4) { $script:UpDone[$k] = $false }; $script:SignProc = $null; $script:SignT0 = $null
+        & $setRunDone $false ''; Write-Log 'WAOV-I86' 'new run: fresh slate'; & $upShow 1 } })
+  }
   # ---------- 3.22 QUICK BUILD: the helper selects the avatar and opens the SDK; YOU click Build & Publish (never scripted) ----------
   $quickBuild = {
+    if (-not $script:UpDone[1]) { & $signNote 'Prepare first: pick your avatar in PREPARE.' '#C9BE6A'; return }
+    $ours = & $signUnity $script:SignProj
+    if (-not $ours -and (& $unityOpen) -and -not $script:QbCloseShown) {
+      $script:QbCloseShown = $true
+      & $signNote 'Another Unity is open. Close it for a fresh slate? (unsaved Unity changes are lost)' '#C9BE6A'
+      $cb = New-Object System.Windows.Controls.Button; $cb.Content = 'CLOSE UNITY?'; $cb.Style = $w.FindResource('Px'); $cb.FontSize = 12; $cb.Padding = '8,3'; $cb.HorizontalAlignment = 'Right'; $cb.Margin = '0,4,0,4'
+      $cb.Add_Click({ param($x) Play-Beep; $x.IsEnabled = $false; $x.Content = 'CLOSING ...'
+        $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.FontSize = 13; $script:ResetLine.Foreground = '#FFFF55'; [void]$g.UpBody.Children.Add($script:ResetLine); & $unityReset { & $signNote '[v] Unity closed. Press SIGN IN HERE to start a fresh Unity.' '#55FF55' } })
+      [void]$g.UpBody.Children.Add($cb); return
+    }
     $waov = Join-Path $env:LOCALAPPDATA 'WAOV'; $script:QbId = [string](Get-Date).Ticks; $script:QbStage = 'sent'; $script:QbT0 = Get-Date
     Remove-Item (Join-Path $waov 'unity-build.json') -Force -ErrorAction SilentlyContinue
     @{ id = $script:QbId; cmd = 'build-ready'; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'unity-cmd.json') -Encoding UTF8
     $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'QUICK BUILD ...'
-    & $signNote '[>] asking Unity to get the avatar ready ...' '#FFFF55'
+    $script:QbLine = New-Object System.Windows.Controls.TextBlock; $script:QbLine.FontSize = 13; $script:QbLine.Foreground = '#FFFF55'; $script:QbLine.Margin = '0,4,0,0'; $script:QbLine.Text = '[>] QUICK BUILD 10% · asking Unity to get the avatar ready'
+    [void]$g.UpBody.Children.Add($script:QbLine)
     Write-Log 'WAOV-I80' 'quick build: build-ready sent'
     if (-not $script:QbTimer) { $script:QbTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:QbTimer.Interval = [TimeSpan]::FromSeconds(1); $script:QbTimer.Add_Tick({ try { & $qbTick } catch { Write-Log 'WAOV-E81' "quick build tick: $($_.Exception.Message)" } }) }
     $script:QbTimer.Start()
   }
   $qbTick = {
+    $qs = [int]((Get-Date) - $script:QbT0).TotalSeconds
+    if ($script:QbLine) {
+      $pc = switch ($script:QbStage) { 'sent' { [math]::Min(45, 10 + $qs) } 'slow' { [math]::Min(55, 45 + [int]($qs / 10)) } 'ready' { [math]::Min(95, 70 + [int]($qs / 20)) } default { 100 } }
+      $what = switch ($script:QbStage) { 'sent' { "waiting for Unity to answer ($qs s)" } 'slow' { "Unity still busy ($qs s)" } 'ready' { "waiting for your Build & Publish ($qs s)" } default { 'done' } }
+      $script:QbLine.Text = "[>] QUICK BUILD $pc% · $what"
+    }
     $pr = & $signUnity $script:SignProj; if ($pr) { & $signWin; if ([Waov.WinFront2]::IsIconic($pr.MainWindowHandle)) { [void][Waov.WinFront2]::ShowWindow($pr.MainWindowHandle, 4) } }
     $bf = Join-Path $env:LOCALAPPDATA 'WAOV\unity-build.json'; $b = $null
     if (Test-Path $bf) { try { $b = Get-Content $bf -Raw | ConvertFrom-Json; if ([string]$b.id -ne $script:QbId) { $b = $null } } catch { $b = $null } }
     if ($b -and -not $b.ok) {
       $script:QbTimer.Stop(); & $signNote "[X] $($b.msg)" '#FF5555'; $script:QbBtn.IsEnabled = $true; $script:QbBtn.Content = 'QUICK BUILD'
-      Write-Log 'WAOV-E82' "quick build: $($b.msg)"; return
+      Write-Log 'WAOV-E82' "quick build: $($b.msg)"
+      & $setRunDone $true "[X] Last run stopped: $($b.msg)"
+      $nr = & $upBtn 'NEW RUN'; $nr.Add_Click({ Play-Beep; & $showNewRun }); return
     }
     if ($b -and $b.ok -and -not $b.uploaded -and $script:QbStage -eq 'sent') {
       $script:QbStage = 'ready'; $script:UpDone[3] = $true; & $upPaint
@@ -1960,9 +2020,12 @@ function Show-Menu {
       $url = "https://vrchat.com/home/avatar/$($b.avtr)"; $script:QbUrl = $url
       if ($script:SendPick -and $script:SendPick.path) { $script:VrcCache[[string]$script:SendPick.path] = $true }
       & $signNote "[v] UPLOADED · $($b.avatar) · $($b.avtr)" '#55FF55'
+      if ($script:QbLine) { $script:QbLine.Text = '[v] QUICK BUILD 100% · uploaded'; $script:QbLine.Foreground = '#55FF55' }
       $script:QbBtn.Content = '[v] UPLOADED'; $script:QbBtn.Background = '#1F6B3A'; $script:QbBtn.Foreground = '#E6E9F0'
       $o = & $upBtn 'SEE IT ON VRCHAT'; $o.Tag = $url; $o.Add_Click({ param($s) Play-Beep; & $openChrome ([string]$s.Tag) })
       Write-Log 'WAOV-I82' "quick build: uploaded $($b.avtr)"
+      & $setRunDone $true "[v] Last run: $($b.avatar) uploaded · $($b.avtr)"
+      $nr = & $upBtn 'NEW RUN'; $nr.Add_Click({ Play-Beep; & $showNewRun })
       try { [void]$w.Activate(); $w.Topmost = $true; $w.Topmost = $false } catch { }
       return
     }
@@ -1971,6 +2034,7 @@ function Show-Menu {
   }
   $upShow = {
     param([int]$step)
+    if ($script:RunDone) { & $showNewRun; return }
     for ($k = 1; $k -lt $step; $k++) { if (-not $script:UpDone[$k]) { $step = $k; break } }   # never skip an unfinished step
     $script:UpStep = $step; $g.UpTabs.Visibility = $(if ($step -eq 1) { 'Visible' } else { 'Collapsed' }); & $upPaint
     $p = $script:SendPick
