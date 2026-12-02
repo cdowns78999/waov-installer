@@ -1,4 +1,4 @@
-// WAOV helper (widget 3.40). Dropped into Assets\Editor by the We Are One Voice widget.
+// WAOV helper (widget 3.42). Dropped into Assets\Editor by the We Are One Voice widget.
 // SIGN IN: only while %LOCALAPPDATA%\WAOV\signin-request.json exists, opens VRChat SDK > Show Control Panel
 // and reports signed in yes/no + display name (unity-status.json).
 // QUICK BUILD: on a "build-ready" command (unity-cmd.json) it selects the avatar in the open scene,
@@ -72,6 +72,9 @@ public static class WAOVHelper
                 else if (cmd == "alerts") DumpAlerts(id);
                 else if (cmd == "autofix") AutoFix(id);
                 else if (cmd == "bones") Bones(id, Field(j, "name"));
+                else if (cmd == "rebuild") { string sc = "Assets/WAOV/" + Field(j, "name") + "/WAOV_" + Field(j, "name") + ".unity";
+                    if (File.Exists(sc)) { UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single); AssetDatabase.DeleteAsset(sc); }
+                    BuildReady(id, Field(j, "name"), true); }   // 3.42 review-rules action "rebuild": fresh scene, rig map by name
                 else if (cmd == "shots") Shots(id, Field(j, "step"), "");
             }
         }

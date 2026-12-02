@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.41'
+$KitVersion = '3.42'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1953,6 +1953,25 @@ function Show-Menu {
       $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = "PREPARING $dn · $([math]::Min(95, 5 + [int](90 * $el / [math]::Max(1, $est))))% · $(& $timLeft $el $est)"
     }
   }
+  # 3.42 REVIEW RULES: known SDK review items -> action, from GitHub (no reinstall needed), fallback to the kit copy. Fixed action list only.
+  $revRulesLoad = {
+    $script:RevRules = @(); $src = 'none'
+    try { $j = Invoke-RestMethod 'https://raw.githubusercontent.com/cdowns78999/waov-installer/main/launcher/review-rules.json' -TimeoutSec 5; if ($j.rules) { $script:RevRules = @($j.rules); $src = "GitHub $($j.version)" } } catch { }
+    if (-not $script:RevRules.Count) { try { $j = Get-Content (Join-Path $PSScriptRoot 'review-rules.json') -Raw | ConvertFrom-Json; $script:RevRules = @($j.rules); $src = "kit $($j.version)" } catch { } }
+    Write-Log 'WAOV-I81' "review rules: $($script:RevRules.Count) from $src"
+  }
+  # 3.42 SEND REVIEW TO CHAD: never automatic. Zips the throwaway txt + screenshots in Downloads, shows it in Explorer,
+  # puts a short message on the clipboard. The user sends it themselves (Discord / email). No passwords, no tokens inside.
+  $revSendBtn = {
+    if (-not $script:SignRows -or -not $script:RevTxt) { return }
+    $sb = New-Object System.Windows.Controls.Button; $sb.Content = 'SEND REVIEW TO CHAD'; $sb.Margin = '0,6,0,0'; $sb.Padding = '10,4'; $sb.HorizontalAlignment = 'Left'
+    $sb.Add_Click({ param($x) Play-Beep
+      try { $zp = $script:RevTxt -replace '\.txt$', '-for-chad.zip'; $items = @($script:RevTxt); if (Test-Path $script:RevDir) { $items += $script:RevDir }
+        Compress-Archive -Path $items -DestinationPath $zp -Force
+        Set-Clipboard -Value ("WAOV review for Chad: " + [string]$script:SendPick.name + " (widget $KitVersion). Unknown items: " + ($script:RevUnknown -join ' | ') + ". File attached: " + (Split-Path $zp -Leaf))
+        Start-Process explorer.exe "/select,`"$zp`""; $x.Content = 'READY · attach the zip, message is on the clipboard'; Write-Log 'WAOV-I81' "review zip for Chad: $zp" } catch { $x.Content = "could not zip: $($_.Exception.Message)" } })
+    [void]$script:SignRows.Children.Add($sb)
+  }
   $prepTick = {
     $bf = Join-Path $env:LOCALAPPDATA 'WAOV\unity-build.json'; $b = $null
     if (Test-Path $bf) { try { $b = Get-Content $bf -Raw | ConvertFrom-Json; if ([string]$b.id -ne $script:PrepId) { $b = $null } } catch { $b = $null } }
@@ -1995,13 +2014,18 @@ function Show-Menu {
         $errs = @($parts | Where-Object { $_ -match '^\s*E\|' }); $script:RevErrs = $errs.Count
         try { $b.msg | Set-Content (Join-Path $env:LOCALAPPDATA 'WAOV\unity-alerts.txt') -Encoding UTF8 } catch { }
         Add-Content $script:RevTxt ("`r`n" + $script:RevTag.ToUpper() + " (round $($script:RevRound)): $($errs.Count) errors, $(@($parts | Where-Object { $_ -match '^\s*W\|' }).Count) warnings, $(@($parts | Where-Object { $_ -match '^\s*I\|' }).Count) infos")
-        foreach ($pp in $parts) { $f = $pp.Trim() -split '\|', 3; Add-Content $script:RevTxt ("  {0} [{1}] {2}" -f $f[0], $f[1], $f[2].Trim()) }
+        $script:RevActs = @(); $script:RevUnknown = @()
+        foreach ($pp in $parts) { $f = $pp.Trim() -split '\|', 3; $tx = $f[2].Trim(); $hit = $null
+          foreach ($ru in @($script:RevRules)) { if ($ru.match -and $tx -like ('*' + [string]$ru.match + '*') -and @('autofix', 'reselect', 'rebuild', 'info') -contains [string]$ru.action) { $hit = $ru; break } }
+          if ($hit) { $tag = "known: $($hit.action), $($hit.note)"; if ($f[0] -eq 'E') { $script:RevActs += [string]$hit.action } } else { $tag = 'UNKNOWN: send to Chad'; if ($script:RevUnknown -notcontains $tx) { $script:RevUnknown += $tx } }
+          Add-Content $script:RevTxt ("  {0} [{1}] {2}   <{3}>" -f $f[0], $f[1], $tx, $tag) }
         & $signNote "[>] SDK review $($script:RevTag): $($errs.Count) red, $($parts.Count) items (screenshots next)" $(if ($errs.Count) { '#C9BE6A' } else { '#55FF55' })
       } elseif ($cmdN -eq 'shots') {
         if (-not $b.ok) { Add-Content $script:RevTxt "  screenshots skipped: $($b.msg)"; return }
         if ([string]$b.msg -match 'rect=(-?\d+),(-?\d+),(\d+),(\d+)') { $script:RevCap = @([int]$matches[1], [int]$matches[2], [int]$matches[3], [int]$matches[4]); $script:PrepAt = (Get-Date).AddMilliseconds(1200) }
         if ([string]$b.msg -like 'more*') { $st = [int](($script:RevCmd -split ':')[1]) + 1; $script:RevQ = @("shots:$st") + @($script:RevQ) }
-      } elseif ($cmdN -eq 'prepare') {
+      } elseif ($cmdN -eq 'prepare' -or $cmdN -eq 'rebuild') {
+        if ($cmdN -eq 'rebuild') { Add-Content $script:RevTxt "`r`nREBUILD (review-rules): $([string]$b.msg)"; & $signNote "[v] review rule: scene rebuilt · $($b.msg)" '#55FF55' }
         $script:PrepAt = (Get-Date).AddSeconds(6)   # re-selecting makes the SDK re-check; give its list time to fill before Auto Fix / read
       } elseif ($cmdN -eq 'autofix') {
         $script:RevRound++; $script:RevTag = "after$($script:RevRound)"
@@ -2014,15 +2038,16 @@ function Show-Menu {
       $script:PrepTimer.Stop(); $script:PrepPhase = ''
       $dn = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$script:SendPick.name })
       if ($script:RevErrs -gt 0 -and $script:RevRound -lt 3 -and $script:RevErrs -ne 99) {
-        $script:RevQ = @('prepare', 'autofix', 'alerts', 'shots:0'); $script:PrepPhase = 'rev-wait'; $script:PrepAt = (Get-Date).AddSeconds(2); $script:PrepTimer.Start(); return
+        $script:RevQ = $(if ($script:RevActs -contains 'rebuild') { @('rebuild', 'autofix', 'alerts', 'shots:0') } else { @('prepare', 'autofix', 'alerts', 'shots:0') }); $script:PrepPhase = 'rev-wait'; $script:PrepAt = (Get-Date).AddSeconds(2); $script:PrepTimer.Start(); return
       }
       if ($script:RevErrs -gt 0) {
         Add-Content $script:RevTxt "`r`nRESULT: NOT READY, $($script:RevErrs) red left after $($script:RevRound) fix rounds. Run /waov-comm --fix-the-review on this avatar."
         & $signNote "[X] SDK review: $($script:RevErrs) red left after $($script:RevRound) rounds · notes in Downloads" '#FF5555'; Write-Log 'WAOV-E82' "review: $($script:RevErrs) errors left ($($script:RevTxt))"
-        if ($script:QbBtn) { $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'FIX THE RED REVIEW ITEMS FIRST' }; return
+        if ($script:QbBtn) { $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'FIX THE RED REVIEW ITEMS FIRST' }; & $revSendBtn; return
       }
       Add-Content $script:RevTxt "`r`nRESULT: PASS, 0 red. Unity is in front with Build & Publish in view. Build & Publish is the user's click."
       & $signNote "[v] SDK review PASS · 0 red · Unity is in front, press Build & Publish there" '#55FF55'; Write-Log 'WAOV-I81' "review: PASS ($($script:RevTxt))"
+      if ($script:RevUnknown.Count) { & $signNote "[!] $($script:RevUnknown.Count) review item(s) we have not seen before (fine to publish, but please send them so we can learn)" '#C9BE6A'; & $revSendBtn }
       $script:PrepDone = $true; & $prepPaint
       try { & $signFront (& $signUnity $waovProj) } catch { }
       return
@@ -2037,6 +2062,7 @@ function Show-Menu {
       $stamp = (Get-Date).ToString('yyyyMMdd-HHmm'); $dl = Join-Path $env:USERPROFILE 'Downloads'
       $script:RevDir = Join-Path $dl "waov-review-$($b.avatar)-$stamp"; $script:RevTxt = Join-Path $dl "waov-review-$($b.avatar)-$stamp.txt"
       try { New-Item -ItemType Directory -Force $script:RevDir | Out-Null; Set-Content $script:RevTxt "WAOV SDK REVIEW (throwaway, delete any time) · $dn ($($b.avatar)) · $(Get-Date) · widget $KitVersion`r`nScreenshots: $($script:RevDir)`r`nPerformance rows (triangles, materials ...) are in the screenshots only." -Encoding UTF8 } catch { }
+      & $revRulesLoad; $script:RevUnknown = @(); $script:RevActs = @()
       $script:RevQ = @('alerts', 'shots:0', 'prepare', 'autofix', 'alerts', 'shots:0'); $script:RevRound = 0; $script:RevTag = 'before'; $script:RevErrs = 0; $script:RevCap = $null; $script:RevFull = 0; $script:RevEmpty = 0
       $script:PrepTimer.Start(); return
       if ($script:QbHint) { $script:QbHint.Text = $(if ($script:UpDone[2]) { 'Signed in and your avatar is ready. Press QUICK BUILD.' } else { 'Your avatar is ready. Finish the VRChat sign in, then QUICK BUILD.' }) }

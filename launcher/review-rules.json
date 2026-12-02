@@ -1,0 +1,20 @@
+{
+  "version": "2026-12-02.1",
+  "about": "Known VRChat SDK review items -> what the WAOV widget does. Fetched from GitHub on every review run (falls back to the copy in the kit). Actions come from a FIXED list the helper already knows: autofix, reselect, rebuild, info. Anything else is ignored. Edit + push = every user gets it next run. Source: waov-comm sdk-review-notes.txt (--fix-the-review).",
+  "actions": ["autofix", "reselect", "rebuild", "info"],
+  "rules": [
+    { "match": "Spine hierarchy missing", "action": "rebuild", "note": "rig re-mapped by bone name" },
+    { "match": "not imported as a humanoid", "action": "rebuild", "note": "rig re-mapped by bone name" },
+    { "match": "does not contain an Animator", "action": "rebuild", "note": "scene rebuilt from the model" },
+    { "match": "Read/Write disabled", "action": "autofix", "note": "SDK Auto Fix" },
+    { "match": "Blendshape Normals", "action": "autofix", "note": "SDK Auto Fix" },
+    { "match": "Streaming Mip Maps", "action": "autofix", "note": "SDK Auto Fix" },
+    { "match": "pipeline manager", "action": "autofix", "note": "SDK Auto Fix" },
+    { "match": "mipmap filtering", "action": "autofix", "note": "SDK Auto Fix (Kaiser)" },
+    { "match": "angle between pelvis and thigh", "action": "info", "note": "fine to publish (full-body tracking only)" },
+    { "match": "shorter than average", "action": "info", "note": "fine to publish" },
+    { "match": "taller than average", "action": "info", "note": "fine to publish" },
+    { "match": "custom fallback", "action": "info", "note": "rating note, fine to publish" },
+    { "match": "block this avatar due to performance", "action": "info", "note": "rating note, fine to publish" }
+  ]
+}
