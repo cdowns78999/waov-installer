@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.20'
+$KitVersion = '3.21'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1827,10 +1827,15 @@ function Show-Menu {
     try { $v = @(Get-AvatarChoices | Where-Object { $_.from -eq 'VCC' })[0]; if ($v) { return [string]$v.path } } catch { }
     return $null
   }
+  $signWin = { if (-not ('Waov.WinFront2' -as [type])) { Add-Type -Namespace Waov -Name WinFront2 -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n); [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr h); [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);' } }
   $signFront = {
     param($proc)
-    if (-not ('Waov.WinFront' -as [type])) { Add-Type -Namespace Waov -Name WinFront -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int n);' }
-    if ($proc -and $proc.MainWindowHandle -ne [IntPtr]::Zero) { [void][Waov.WinFront]::ShowWindow($proc.MainWindowHandle, 9); [void][Waov.WinFront]::SetForegroundWindow($proc.MainWindowHandle) }
+    & $signWin
+    if ($proc -and $proc.MainWindowHandle -ne [IntPtr]::Zero) {
+      [void][Waov.WinFront2]::ShowWindow($proc.MainWindowHandle, 9)
+      [Waov.WinFront2]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [Waov.WinFront2]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)   # 3.21: ALT tap so Windows lets the window come forward
+      [void][Waov.WinFront2]::SetForegroundWindow($proc.MainWindowHandle)
+    }
   }
   $signUnity = {
     param([string]$proj)
@@ -1839,7 +1844,7 @@ function Show-Menu {
     return $null
   }
   $signStart = {
-    $script:SignStage = @{}; $script:SignPct = 0; $script:SignFront = $false; $script:SignNoPanel = $false
+    $script:SignStage = @{}; $script:SignPct = 0; $script:SignFront = $false; $script:SignNoPanel = $false; $script:SignBack = $false; $script:SignPinned = $false
     $proj = & $signProject
     if (-not $proj) { & $signNote '[X] no VRChat avatar project found · add one in Creator Companion' '#FF5555'; Write-Log 'WAOV-E73' 'sign in: no SDK project'; return }
     $exe = $null; try { $exe = Get-UnityExe } catch { }
@@ -1851,7 +1856,7 @@ function Show-Menu {
     try { $ed = Join-Path $proj 'Assets\Editor'; New-Item -ItemType Directory -Path $ed -Force | Out-Null; Copy-Item (Join-Path $Launcher 'unity\WAOVHelper.cs') $ed -Force; $script:SignStage.helper = $true; $script:SignPct = 10 }
     catch { Write-Log 'WAOV-E75' "sign in: helper copy failed $($_.Exception.Message)" }
     $script:SignProj = $proj; $script:SignProc = & $signUnity $proj
-    if (-not $script:SignProc) { $script:SignProc = Start-Process -FilePath $exe -ArgumentList @('-projectPath', ('"' + $proj + '"')) -WindowStyle Minimized -PassThru }
+    if (-not $script:SignProc) { $script:SignProc = Start-Process -FilePath $exe -ArgumentList @('-projectPath', ('"' + $proj + '"')) -PassThru }
     Write-Log 'WAOV-I76' "sign in: Unity for $proj"
     $script:SignT0 = Get-Date; & $signPaint
     if (-not $script:SignTimer) { $script:SignTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SignTimer.Interval = [TimeSpan]::FromMilliseconds(250); $script:SignTimer.Add_Tick({ try { $script:SignTick++; if ($script:SignTick % 8 -eq 1) { & $signTick } else { & $signPaint } } catch { Write-Log 'WAOV-E78' "sign in tick: $($_.Exception.Message)" } }) }
@@ -1860,14 +1865,21 @@ function Show-Menu {
   $signTick = {
     $pr = $script:SignProc; if ($pr) { try { $pr.Refresh() } catch { } }
     if (-not $pr -or $pr.HasExited) { $pr = & $signUnity $script:SignProj; $script:SignProc = $pr }
-    if ($pr -and -not $pr.HasExited) { $script:SignStage.proc = $true; $script:SignPct = [math]::Max($script:SignPct, 25) }
-    if ($pr -and $pr.MainWindowHandle -ne [IntPtr]::Zero) { $script:SignStage.win = $true; $script:SignPct = [math]::Max($script:SignPct, 50) }
+    if ($pr -and -not $pr.HasExited) {
+      $script:SignStage.proc = $true; $script:SignPct = [math]::Max($script:SignPct, 25)
+      if (-not $script:SignPinned -and -not $script:SignFront) { $script:SignPinned = $true; try { $w.Topmost = $true } catch { } }   # 3.21: widget stays over every Unity loading window
+    }
+    if ($pr -and $pr.MainWindowHandle -ne [IntPtr]::Zero) {
+      $script:SignStage.win = $true; $script:SignPct = [math]::Max($script:SignPct, 50)
+      & $signWin; if ([Waov.WinFront2]::IsIconic($pr.MainWindowHandle)) { [void][Waov.WinFront2]::ShowWindow($pr.MainWindowHandle, 4) }   # 3.21: restore without focus so Unity keeps running the helper
+      if (-not $script:SignBack) { $script:SignBack = $true; try { [void]$w.Activate() } catch { } }   # keep the widget on top while Unity loads
+    }
     $sf = Join-Path $env:LOCALAPPDATA 'WAOV\unity-status.json'; $st = $null
     if (Test-Path $sf) { try { $st = Get-Content $sf -Raw | ConvertFrom-Json; if (([datetime]$st.at).ToUniversalTime() -lt $script:SignT0.ToUniversalTime()) { $st = $null } } catch { $st = $null } }
     if ($st) { $script:SignStage.ready = $true; $script:SignPct = [math]::Max($script:SignPct, 75) }
     if ($st -and @('panel', 'signedin') -contains [string]$st.stage) {
       $script:SignStage.panel = $true; $script:SignPct = [math]::Max($script:SignPct, 90)
-      if (-not $script:SignFront) { $script:SignFront = $true; & $signFront $pr; Write-Log 'WAOV-I77' 'sign in: SDK login pulled to front' }
+      if (-not $script:SignFront) { $script:SignFront = $true; $script:SignPinned = $false; try { $w.Topmost = $false } catch { }; & $signFront $pr; Write-Log 'WAOV-I77' 'sign in: SDK login pulled to front' }
     }
     if ($st -and $st.signedIn) {
       $script:SignTimer.Stop(); $script:SignStage.signed = $true; $script:SignPct = 100; & $signPaint
@@ -1881,7 +1893,7 @@ function Show-Menu {
     & $signPaint
     if ($st -and [string]$st.stage -eq 'nopanel' -and -not $script:SignNoPanel) { $script:SignNoPanel = $true; & $signNote 'Open VRChat SDK > Show Control Panel in Unity yourself.' '#C9BE6A' }
     if (((Get-Date) - $script:SignT0).TotalMinutes -ge 10) {
-      $script:SignTimer.Stop()
+      $script:SignTimer.Stop(); $script:SignPinned = $false; try { $w.Topmost = $false } catch { }
       & $signNote "Unity is taking long. Open it yourself: VRChat SDK > Show Control Panel, sign in, then press I'M SIGNED IN." '#C9BE6A'
       $m = & $upBtn "I'M SIGNED IN"; $m.Add_Click({ Play-Beep; $script:UpDone[2] = $true; & $upShow 3 })
       Write-Log 'WAOV-W76' 'sign in: 10 min, fell back to manual'
