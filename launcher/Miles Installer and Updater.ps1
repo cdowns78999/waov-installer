@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.17'
+$KitVersion = '3.18'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1800,12 +1800,26 @@ function Show-Menu {
   # ---------- 3.17 SIGN IN HERE: Unity loads in the background, the SDK login comes to the front when ready ----------
   $script:SignPct = 0; $script:SignStage = @{}; $script:SignT0 = $null; $script:SignFront = $false; $script:SignTimer = $null
   $signStages = @(@('helper', 10, 'helper placed in the project'), @('proc', 25, 'Unity started'), @('win', 50, 'Unity window up'), @('ready', 75, 'project loaded, helper awake'), @('panel', 90, 'VRChat SDK login open'), @('signed', 100, 'signed in'))
+  # 3.18: fluid motion. The bar eases toward the real stage and creeps (never past the next stage) so it never looks stuck.
   $signPaint = {
-    if (-not $script:SignBar) { return }
-    $script:SignBar.Value = $script:SignPct
-    $lines = foreach ($st in $signStages) { if ($script:SignStage[$st[0]]) { "[v] $($st[1])%  $($st[2])" } else { "[ ] $($st[1])%  $($st[2])" } }
-    $script:SignRows.Text = ($lines -join "`n")
+    if (-not $script:SignBar -or -not $script:SignRowT) { return }
+    $next = 100; foreach ($st in $signStages) { if (-not $script:SignStage[$st[0]]) { $next = $st[1]; break } }
+    $goal = $script:SignPct
+    if ($script:SignT0 -and $script:SignPct -lt 100) { $goal = [math]::Max($goal, [math]::Min($next - 2, $script:SignShown + 0.35)) }
+    $script:SignShown = $script:SignShown + ($goal - $script:SignShown) * 0.35; if ($script:SignPct -ge 100) { $script:SignShown = 100 }
+    $script:SignBar.Value = $script:SignShown
+    $dots = '.' * (1 + ([int]((Get-Date).Millisecond / 334)))
+    $cur = $true
+    foreach ($st in $signStages) {
+      $t = $script:SignRowT[$st[0]]; $done = [bool]$script:SignStage[$st[0]]
+      if ($done) {
+        if ($t.Tag -ne 'done') { $t.Tag = 'done'; $t.Text = "[v] $($st[1])%  $($st[2])"; $t.Foreground = '#55FF55'; Fade-In $t }
+      } elseif ($cur -and $script:SignT0) {
+        $cur = $false; $t.Text = "[>] $($st[1])%  $($st[2])$dots"; $t.Foreground = '#FFFF55'
+      } else { $t.Tag = $null; $t.Text = "[ ] $($st[1])%  $($st[2])"; $t.Foreground = '#8C95A8' }
+    }
   }
+  $signNote = { param([string]$msg, [string]$col) $t = New-Object System.Windows.Controls.TextBlock; $t.Text = $msg; $t.Foreground = $col; $t.FontSize = 13; $t.TextWrapping = 'Wrap'; $t.Margin = '0,4,0,0'; [void]$script:SignRows.Children.Add($t); Fade-In $t }
   $signProject = {
     $p = $script:SendPick
     if ($p -and (Test-Path (Join-Path ([string]$p.path) 'Assets'))) { return [string]$p.path }
@@ -1824,12 +1838,12 @@ function Show-Menu {
     return $null
   }
   $signStart = {
-    $script:SignStage = @{}; $script:SignPct = 0; $script:SignFront = $false
+    $script:SignStage = @{}; $script:SignPct = 0; $script:SignFront = $false; $script:SignNoPanel = $false
     $proj = & $signProject
-    if (-not $proj) { $script:SignRows.Text = '[X] no VRChat avatar project found · add one in Creator Companion'; $script:SignRows.Foreground = '#FF5555'; Write-Log 'WAOV-E73' 'sign in: no SDK project'; return }
+    if (-not $proj) { & $signNote '[X] no VRChat avatar project found · add one in Creator Companion' '#FF5555'; Write-Log 'WAOV-E73' 'sign in: no SDK project'; return }
     $exe = $null; try { $exe = Get-UnityExe } catch { }
-    if (-not $exe) { $script:SignRows.Text = "[X] Unity $UnityVersion not found · press GO on 1 CHECKS"; $script:SignRows.Foreground = '#FF5555'; Write-Log 'WAOV-E74' 'sign in: Unity exe missing'; return }
-    $script:SignRows.Foreground = '#8C95A8'; $script:SignBtn.IsEnabled = $false; $script:SignBtn.Content = 'SIGNING IN ...'
+    if (-not $exe) { & $signNote "[X] Unity $UnityVersion not found · press GO on 1 CHECKS" '#FF5555'; Write-Log 'WAOV-E74' 'sign in: Unity exe missing'; return }
+    $script:SignShown = 0.0; $script:SignTick = 0; $script:SignBtn.IsEnabled = $false; $script:SignBtn.Content = 'SIGNING IN ...'
     $waov = Join-Path $env:LOCALAPPDATA 'WAOV'; New-Item -ItemType Directory -Path $waov -Force | Out-Null
     Remove-Item (Join-Path $waov 'unity-status.json') -Force -ErrorAction SilentlyContinue
     @{ project = $proj; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'signin-request.json') -Encoding UTF8
@@ -1839,7 +1853,7 @@ function Show-Menu {
     if (-not $script:SignProc) { $script:SignProc = Start-Process -FilePath $exe -ArgumentList @('-projectPath', ('"' + $proj + '"')) -WindowStyle Minimized -PassThru }
     Write-Log 'WAOV-I76' "sign in: Unity for $proj"
     $script:SignT0 = Get-Date; & $signPaint
-    if (-not $script:SignTimer) { $script:SignTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SignTimer.Interval = [TimeSpan]::FromSeconds(2); $script:SignTimer.Add_Tick({ & $signTick }) }
+    if (-not $script:SignTimer) { $script:SignTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:SignTimer.Interval = [TimeSpan]::FromMilliseconds(250); $script:SignTimer.Add_Tick({ $script:SignTick++; if ($script:SignTick % 8 -eq 1) { & $signTick } else { & $signPaint } }) }
     $script:SignTimer.Start()
   }
   $signTick = {
@@ -1864,10 +1878,10 @@ function Show-Menu {
       return
     }
     & $signPaint
-    if ($st -and [string]$st.stage -eq 'nopanel') { $script:SignRows.Text += "`nOpen VRChat SDK > Show Control Panel in Unity yourself." }
+    if ($st -and [string]$st.stage -eq 'nopanel' -and -not $script:SignNoPanel) { $script:SignNoPanel = $true; & $signNote 'Open VRChat SDK > Show Control Panel in Unity yourself.' '#C9BE6A' }
     if (((Get-Date) - $script:SignT0).TotalMinutes -ge 10) {
-      $script:SignTimer.Stop(); $script:SignRows.Foreground = '#C9BE6A'
-      $script:SignRows.Text += "`nUnity is taking long. Open it yourself: VRChat SDK > Show Control Panel, sign in, then press I'M SIGNED IN."
+      $script:SignTimer.Stop()
+      & $signNote "Unity is taking long. Open it yourself: VRChat SDK > Show Control Panel, sign in, then press I'M SIGNED IN." '#C9BE6A'
       $m = & $upBtn "I'M SIGNED IN"; $m.Add_Click({ Play-Beep; $script:UpDone[2] = $true; & $upShow 3 })
       Write-Log 'WAOV-W76' 'sign in: 10 min, fell back to manual'
     }
@@ -1887,7 +1901,8 @@ function Show-Menu {
         $script:SignBar = New-Object System.Windows.Controls.ProgressBar; $script:SignBar.Height = 14; $script:SignBar.Maximum = 100; $script:SignBar.Value = 0
         $script:SignBar.Foreground = '#FFFF55'; $script:SignBar.Background = '#2A2F3A'; $script:SignBar.BorderThickness = [System.Windows.Thickness]0; $script:SignBar.Margin = '0,4,0,6'
         [void]$g.UpBody.Children.Add($script:SignBar)
-        $script:SignRows = New-Object System.Windows.Controls.TextBlock; $script:SignRows.FontSize = 13; $script:SignRows.Foreground = '#8C95A8'; $script:SignRows.TextWrapping = 'Wrap'
+        $script:SignRows = New-Object System.Windows.Controls.StackPanel; $script:SignRowT = @{}; $script:SignShown = 0.0
+        foreach ($st in $signStages) { $t = New-Object System.Windows.Controls.TextBlock; $t.FontSize = 13; $t.Foreground = '#8C95A8'; $t.Margin = '0,1,0,1'; $script:SignRowT[$st[0]] = $t; [void]$script:SignRows.Children.Add($t) }
         [void]$g.UpBody.Children.Add($script:SignRows)
         & $signPaint
       }
