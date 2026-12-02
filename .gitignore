@@ -7,3 +7,6 @@ backups/
 *.last-save
 __pycache__/
 ci-out/
+
+# 2026-12-02: local backups (old Drive zips, file backups) never go to GitHub
+_backup/

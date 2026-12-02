@@ -26,7 +26,16 @@ if (-not (Get-ChildItem $AssetFolder -Recurse -Include 'feature*.png', 'render*.
   Write-Warning 'WAOV-W63: no feature image in the asset folder, the launcher will draw a generated card (use -Feature <image>)'
 }
 # 2026-12-02: every asset ships a VRChat thumbnail (black 1200x900 kit-assets\thumbnail.png) unless it has its own thumbnail.png
-if (-not (Test-Path (Join-Path $AssetFolder 'thumbnail.png'))) { Copy-Item (Join-Path $K 'kit-assets\thumbnail.png') (Join-Path $AssetFolder 'thumbnail.png') }
+# 3.44 PER-AVATAR THUMBNAIL: no thumbnail.png, or still the global black square -> render THIS avatar in Blender
+# (tools\thumb-render.py, 1200x900, head to toe). Black square only if Blender is missing or the render fails.
+$thumb = Join-Path $AssetFolder 'thumbnail.png'; $blackHash = (Get-FileHash (Join-Path $K 'kit-assets\thumbnail.png')).Hash
+if (-not (Test-Path $thumb) -or (Get-FileHash $thumb).Hash -eq $blackHash) {
+  $bl = @(Get-ChildItem 'C:\Program Files\Blender Foundation' -Recurse -Filter 'blender.exe' -ErrorAction SilentlyContinue | Sort-Object FullName -Descending)[0]
+  $pcf = @(Get-ChildItem $AssetFolder -Recurse -Filter '*.fbx' -ErrorAction SilentlyContinue | Sort-Object { $_.FullName -match '(?i)quest' })[0]
+  if ($bl -and $pcf) { & $bl.FullName -b --factory-startup -noaudio -P (Join-Path $K 'tools\thumb-render.py') -- $pcf.FullName $thumb 2>&1 | Out-Null }
+  if ((Test-Path $thumb) -and (Get-FileHash $thumb).Hash -ne $blackHash) { "thumbnail rendered from $($pcf.Name)" }
+  else { Copy-Item (Join-Path $K 'kit-assets\thumbnail.png') $thumb -Force; Write-Warning 'WAOV-W67: thumbnail render failed (Blender missing?), black square used' }
+}
 # 2026-12-02 (--fix-the-review, PLUGGED): a rigged fbx (has a Hips bone) must carry real LeftShoulder + RightShoulder bones,
 # named exactly like Unity HumanBodyBones, or the VRChat SDK review shows "Spine hierarchy missing elements: Shoulders"
 foreach ($fb in @(Get-ChildItem $AssetFolder -Recurse -Filter '*.fbx' -ErrorAction SilentlyContinue)) {

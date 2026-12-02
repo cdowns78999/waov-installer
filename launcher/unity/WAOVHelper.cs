@@ -1,4 +1,4 @@
-// WAOV helper (widget 3.42). Dropped into Assets\Editor by the We Are One Voice widget.
+// WAOV helper (widget 3.44). Dropped into Assets\Editor by the We Are One Voice widget.
 // SIGN IN: only while %LOCALAPPDATA%\WAOV\signin-request.json exists, opens VRChat SDK > Show Control Panel
 // and reports signed in yes/no + display name (unity-status.json).
 // QUICK BUILD: on a "build-ready" command (unity-cmd.json) it selects the avatar in the open scene,
@@ -146,7 +146,7 @@ public static class WAOVHelper
         // 3.36 ID CHECK 4: the SDK builder lists the avatars of the open scene; this scene must hold ONLY the pick
         if (found.Length != 1) { Answer(id, false, "ID CHECK 4: the scene has " + found.Length + " avatars, expected only " + want, go.name, "", false); return; }
         if (sizeNote == "") sizeNote = "height " + Height(go).ToString("0.##") + " m";
-        string fill = FillNameThumb(want, fillName == "" ? want : fillName); if (rigNote != "") fill = rigNote + ", " + fill; if (rebuilt != "") fill = rebuilt + ", " + fill;
+        string shot = EnsureThumb(want, go); string fill = FillNameThumb(want, fillName == "" ? want : fillName); if (shot != "") fill = shot + ", " + fill; if (rigNote != "") fill = rigNote + ", " + fill; if (rebuilt != "") fill = rebuilt + ", " + fill;
         if (prepOnly) { Selection.activeGameObject = go; try { EditorApplication.ExecuteMenuItem("VRChat SDK/Show Control Panel"); } catch { } try { if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected(); } catch { } Answer(id, true, "prepared WAOV_" + want + ", " + sizeNote + ", only avatar in its scene, " + fill, go.name, "", false); return; }
         Selection.activeGameObject = go;
         EditorGUIUtility.PingObject(go);
@@ -328,6 +328,38 @@ public static class WAOVHelper
             return "rig mapped by name (" + human.Count + " bones" + (shoulders ? ", shoulders" : ", NO shoulders") + ")";
         }
         catch (Exception e) { return "rig map failed: " + e.Message; }
+    }
+
+    // 3.44 PER-AVATAR THUMBNAIL (fallback for old zips): thumbnail.png missing or the global black square ->
+    // photograph THIS avatar in its scene (temp camera, slight 3/4 turn, 1200x900, dark purple background).
+    // New zips already carry a Blender render from pack-zip; this keeps the SDK fill moment right for every zip.
+    static string EnsureThumb(string code, GameObject go)
+    {
+        try
+        {
+            string p = Path.GetFullPath("Assets/WAOV/" + code + "/thumbnail.png");
+            if (File.Exists(p))
+            {
+                var t0 = new Texture2D(2, 2); t0.LoadImage(File.ReadAllBytes(p)); bool black = true;
+                for (int y = 0; y < t0.height && black; y += Mathf.Max(1, t0.height / 24)) for (int x = 0; x < t0.width; x += Mathf.Max(1, t0.width / 24)) { Color c = t0.GetPixel(x, y); if (c.r + c.g + c.b > 0.06f) { black = false; break; } }
+                UnityEngine.Object.DestroyImmediate(t0);
+                if (!black) return "";
+            }
+            Renderer[] rs = go.GetComponentsInChildren<Renderer>(true); if (rs.Length == 0) return "thumbnail: no renderer";
+            Bounds b = rs[0].bounds; foreach (Renderer r in rs) b.Encapsulate(r.bounds);
+            var cg = new GameObject("WAOV_ThumbCam"); var cam = cg.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.20f, 0.12f, 0.30f); cam.orthographic = true;
+            cam.orthographicSize = Mathf.Max(b.size.y * 0.53f, b.size.x * 0.53f * 0.75f); cam.nearClipPlane = 0.01f; cam.farClipPlane = 100f;
+            cam.transform.position = b.center + Quaternion.Euler(0, 20f, 0) * Vector3.forward * 6f; cam.transform.LookAt(b.center); var lg = new GameObject("WAOV_ThumbLight"); var li = lg.AddComponent<Light>(); li.type = LightType.Directional; li.intensity = 1.3f; lg.transform.rotation = cam.transform.rotation * Quaternion.Euler(-15f, 0, 0);
+            var rt = new RenderTexture(1200, 900, 24); cam.targetTexture = rt; cam.Render();
+            var prev = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(1200, 900, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, 1200, 900), 0, 0); tex.Apply();
+            RenderTexture.active = prev; File.WriteAllBytes(p, tex.EncodeToPNG());
+            cam.targetTexture = null; UnityEngine.Object.DestroyImmediate(tex); UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(cg); UnityEngine.Object.DestroyImmediate(lg);
+            AssetDatabase.ImportAsset("Assets/WAOV/" + code + "/thumbnail.png");
+            return "thumbnail rendered in Unity";
+        }
+        catch (Exception e) { return "thumbnail render failed: " + e.Message; }
     }
 
     static float Height(GameObject go)
