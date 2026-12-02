@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.13'
+$KitVersion = '3.14'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1633,12 +1633,12 @@ function Show-Menu {
         # 3.11: a kept row is the DOWNLOAD row in miniature: name + OPEN DOWNLOAD on the green strip, nothing else
         # 3.12: same row as DOWNLOAD (same $rowLook), scaled to 0.72: green KEPT + OPEN DOWNLOAD + name
         $kd = New-Object System.Windows.Controls.DockPanel; $kd.Margin = '0,0,0,3'
-        $kk = New-Object System.Windows.Controls.Button; $kk.Content = 'KEPT'; $kk.Margin = '4,0,0,0'
-        $ko = New-Object System.Windows.Controls.Button; $ko.Content = 'OPEN DOWNLOAD'; $ko.Tag = [string]$v.url; $ko.Margin = '0'
-        $kt = New-Object System.Windows.Controls.TextBlock; $kt.Text = [string]$v.name
-        & $rowLook $kd $kt @($kk, $ko) 0.72; & $paintKeep $kd $kk $true
+        # 3.14: LIBRARY row = name (cut with ... when long) + OPEN; no KEPT here, every LIBRARY row is kept
+        $ko = New-Object System.Windows.Controls.Button; $ko.Content = 'OPEN'; $ko.Tag = [string]$v.url
+        $kt = New-Object System.Windows.Controls.TextBlock; $kt.Text = [string]$v.name; $kt.ToolTip = [string]$v.name
+        & $rowLook $kd $kt @($ko) 0.72; $ko.Margin = '4,0,0,0'; $kd.LastChildFill = $true
         $ko.Add_Click({ param($s) Play-Beep; if (& $isDriveFolder ([string]$s.Tag)) { Start-Process ([string]$s.Tag) } })
-        [System.Windows.Controls.DockPanel]::SetDock($kk, 'Right'); [System.Windows.Controls.DockPanel]::SetDock($ko, 'Right'); [void]$kd.Children.Add($kk); [void]$kd.Children.Add($ko)
+        [System.Windows.Controls.DockPanel]::SetDock($ko, 'Right'); [void]$kd.Children.Add($ko)
         [void]$kd.Children.Add($kt); [void]$col.Children.Add($kd)
       }
       if (-not $list.Count -and -not $keptRows.Count) { $e = New-Object System.Windows.Controls.TextBlock; $e.Text = 'none yet'; $e.FontSize = 13; $e.Foreground = '#8C95A8'; [void]$col.Children.Add($e) }
