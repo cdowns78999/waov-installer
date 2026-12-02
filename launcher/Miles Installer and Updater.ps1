@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.14'
+$KitVersion = '3.15'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1615,9 +1615,9 @@ function Show-Menu {
     $b.Opacity = 0; if ($into) { [void]$into.Children.Add($b) } else { [void]$g.Browse.Children.Add($b) }; Fade-In $b
   }
   # 3.0 LIBRARY: one even directory, three columns WORLDS | ITEMS | AVIS, every row the same size
-  $renderLibrary = {
-    $g.SlTabs.Visibility = 'Collapsed'; $g.BrowseScroll.Visibility = 'Visible'; $g.MapView.Visibility = 'Collapsed'
-    $g.Browse.Children.Clear(); $script:Checks = @()
+  # 3.15: one grid builder; LIBRARY uses it, and the UPLOAD PREPARE stair mirrors it ($pick adds the upload tick)
+  $buildLibraryGrid = {
+    param($target, [bool]$pick)
     $grid = New-Object System.Windows.Controls.Grid
     foreach ($k in 0..2) { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = '*'; [void]$grid.ColumnDefinitions.Add($cd) }
     $cols = @(@('WORLDS', 'world'), @('ITEMS', 'item'), @('AVIS', 'avi'))
@@ -1643,10 +1643,16 @@ function Show-Menu {
       }
       if (-not $list.Count -and -not $keptRows.Count) { $e = New-Object System.Windows.Controls.TextBlock; $e.Text = 'none yet'; $e.FontSize = 13; $e.Foreground = '#8C95A8'; [void]$col.Children.Add($e) }
       $keptNames = @{}; foreach ($v in $keptRows) { $keptNames[([string]$v.name).ToLower()] = $true }
-      foreach ($a in $list) { if ($keptNames[([string]$a.name).ToLower()]) { continue }; & $addTile3 $a $cols[$k][1] $false $col }
+      foreach ($a in $list) { if ($keptNames[([string]$a.name).ToLower()]) { continue }; & $addTile3 $a $cols[$k][1] $false $col
+        if ($pick) { & $addUpTick $col.Children[$col.Children.Count - 1] $a $cols[$k][1] } }
       [System.Windows.Controls.Grid]::SetColumn($col, $k); [void]$grid.Children.Add($col)
     }
-    [void]$g.Browse.Children.Add($grid)
+    [void]$target.Children.Add($grid)
+  }
+  $renderLibrary = {
+    $g.SlTabs.Visibility = 'Collapsed'; $g.BrowseScroll.Visibility = 'Visible'; $g.MapView.Visibility = 'Collapsed'
+    $g.Browse.Children.Clear(); $script:Checks = @()
+    & $buildLibraryGrid $g.Browse $false
   }
   $tabSet = @{ waov = @(@('AVATARS', 'avi'), @('WORLDS', 'world'), @('ITEMS', 'item')); map = @(@('AVATARS', 'avi'), @('MAP', 'map'), @('ITEMS', 'item')) }
   $paintPicks = {
@@ -1770,13 +1776,26 @@ function Show-Menu {
       $b.Opacity = 0; [void]$g.UpBody.Children.Add($b); Fade-In $b
     }
   }
+  # 3.15: the upload tick on a mirrored LIBRARY tile (same logic as the old $upList tick)
+  $addUpTick = {
+    param($tile, $a, [string]$kind)
+    $cb = New-Object System.Windows.Controls.CheckBox; $cb.VerticalAlignment = 'Center'; $cb.Margin = '8,0,0,0'; $cb.Tag = [pscustomobject]@{ name = $a.name; path = $a.path; when = $a.when; kind = $kind }
+    $cb.IsChecked = [bool]($script:SendPick -and $script:SendPick.path -eq $a.path)
+    $cb.Add_Checked({ param($s)
+      $changed = -not ($script:SendPick -and $script:SendPick.path -eq $s.Tag.path)
+      $script:SendPick = $s.Tag; foreach ($o in $script:UpChecks) { if ($o -ne $s -and $o.IsChecked) { $o.IsChecked = $false } }
+      if ($changed) { $script:UpDone[2] = $false; $script:UpDone[3] = $false; $script:UpDone[4] = $false }
+      $script:UpDone[1] = $true; Play-Beep; Write-Log 'WAOV-I70' "upload pick: $($s.Tag.kind) $($s.Tag.name)"; & $upShow 2 })
+    $cb.Add_Unchecked({ param($s) if ($script:SendPick -and $script:SendPick.path -eq $s.Tag.path) { $script:SendPick = $null; $script:UpDone[1] = $false; & $upPaint } })
+    $script:UpChecks += $cb; $dp = $tile.Child; [System.Windows.Controls.DockPanel]::SetDock($cb, 'Right'); [void]$dp.Children.Insert(0, $cb)
+  }
   $upShow = {
     param([int]$step)
     for ($k = 1; $k -lt $step; $k++) { if (-not $script:UpDone[$k]) { $step = $k; break } }   # never skip an unfinished step
     $script:UpStep = $step; $g.UpTabs.Visibility = $(if ($step -eq 1) { 'Visible' } else { 'Collapsed' }); & $upPaint
     $p = $script:SendPick
     switch ($step) {
-      1 { $g.UpHead.Text = 'PICK WHAT TO UPLOAD'; & $upList }
+      1 { $g.UpHead.Text = 'PICK WHAT TO UPLOAD'; $g.UpTabs.Visibility = 'Collapsed'; $g.UpBody.Children.Clear(); $script:UpChecks = @(); & $buildLibraryGrid $g.UpBody $true }
       2 {
         $g.UpHead.Text = 'SIGN IN TO VRCHAT'; $g.UpBody.Children.Clear()
         & $upText "Uploading: $($p.name)" '#E6E9F0' 15
