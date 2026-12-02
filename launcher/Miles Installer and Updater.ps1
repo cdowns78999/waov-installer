@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.37'
+$KitVersion = '3.38'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -2267,7 +2267,7 @@ function Show-Menu {
     $r = [string]$script:RunResult; if (-not $r) { try { $r = [string](Get-Content $runFile -Raw | ConvertFrom-Json).result } catch { } }
     if ($r) { & $upText $r '#E6E9F0' 15 }
     & $upText 'One run per fresh slate. NEW RUN closes Unity and starts again from PREPARE.' '#8C95A8' 13
-    $nb = & $upBtn 'NEW RUN'; $nb.Add_Click({ param($s) Play-Beep; $s.IsEnabled = $false; $s.Content = 'RESETTING ...'
+    $nb = & $upBtn 'RESET AND LAUNCH ANOTHER'; $nb.Add_Click({ param($s) Play-Beep; $s.IsEnabled = $false; $s.Content = 'RESETTING ...'
       $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.Foreground = '#FFFF55'; & $nestUnder $script:ResetLine $s $g.UpBody
       & $unityReset { $script:SendPick = $null; $script:LockedCode = ''; $script:PrepDone = $false; if ($script:PrepTimer) { $script:PrepTimer.Stop() }; foreach ($k in 1..4) { $script:UpDone[$k] = $false }; $script:SignProc = $null; $script:SignT0 = $null
         & $setRunDone $false ''; Write-Log 'WAOV-I86' 'new run: fresh slate'; & $upShow 1 } })
@@ -2277,7 +2277,11 @@ function Show-Menu {
     $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,10,0,0'; $script:QbRow = $row
     $cu = New-Object System.Windows.Controls.Button; $cu.Content = 'CLOSE UNITY'; $cu.Style = $w.FindResource('Px'); $cu.FontSize = 12; $cu.Padding = '8,3'; $cu.Margin = '6,0,0,0'; $cu.VerticalAlignment = 'Center'
     $cu.Visibility = $(if (& $unityOpen) { 'Visible' } else { 'Collapsed' }); $script:CuBtn = $cu
-    $cu.Add_Click({ param($x) Play-Beep; $x.IsEnabled = $false; $x.Content = 'CLOSING ...'
+    $cu.Add_Click({ param($x) Play-Beep
+      if ([string]$x.Tag -eq 'reset-launch') { if ($script:QbTimer) { $script:QbTimer.Stop() }; if ($script:PrepTimer) { $script:PrepTimer.Stop() }; & $setRunDone $true ''; & $showNewRun
+        $nb2 = $null; foreach ($c in $g.UpBody.Children) { if ($c -is [System.Windows.Controls.Button] -and [string]$c.Content -eq 'RESET AND LAUNCH ANOTHER') { $nb2 = $c } }
+        if ($nb2) { $nb2.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }; return }
+      $x.IsEnabled = $false; $x.Content = 'CLOSING ...'
       $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.Foreground = '#FFFF55'; & $nestUnder $script:ResetLine $script:QbRow $g.UpBody
       & $unityReset { $script:SignProc = $null; $script:SignT0 = $null; $script:CuBtn.Visibility = 'Collapsed'; $script:CuBtn.IsEnabled = $true; $script:CuBtn.Content = 'CLOSE UNITY' } })
     [System.Windows.Controls.DockPanel]::SetDock($cu, 'Right'); [void]$row.Children.Add($cu)
@@ -2313,6 +2317,9 @@ function Show-Menu {
     Remove-Item (Join-Path $waov 'unity-build.json') -Force -ErrorAction SilentlyContinue
     @{ id = $script:QbId; cmd = 'build-ready'; name = [string]$script:SendPick.name; display = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$script:SendPick.name }); project = [string]$waovProj; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'unity-cmd.json') -Encoding UTF8
     $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'QUICK BUILD ...'
+    # 3.38: once QUICK BUILD is clicked, CLOSE UNITY goes away; the row offers one RESET AND LAUNCH ANOTHER (same reset as NEW RUN)
+    if ($script:CuBtn) { $script:CuBtn.Content = 'RESET AND LAUNCH ANOTHER'; $script:CuBtn.Visibility = 'Visible'; $script:CuBtn.FontSize = 12
+      $script:CuBtn.Tag = 'reset-launch' }
     $script:QbLine = New-Object System.Windows.Controls.TextBlock; $script:QbLine.FontSize = 13; $script:QbLine.Foreground = '#FFFF55'; $script:QbLine.Margin = '0,4,0,0'; $script:QbLine.Text = '[>] QUICK BUILD 10% · asking Unity to get the avatar ready'
     & $nestUnder $script:QbLine $script:QbRow $g.UpBody
     Write-Log 'WAOV-I80' 'quick build: build-ready sent'
@@ -2336,7 +2343,7 @@ function Show-Menu {
       $script:QbTimer.Stop(); & $signNote "[X] $($b.msg)" '#FF5555'; $script:QbBtn.IsEnabled = $true; $script:QbBtn.Content = 'QUICK BUILD'
       Write-Log 'WAOV-E82' "quick build: $($b.msg)"
       & $setRunDone $true "[X] Last run stopped: $($b.msg)"
-      $nr = & $upBtn 'NEW RUN'; $nr.Add_Click({ Play-Beep; & $showNewRun }); return
+      $nr = & $upBtn 'RESET AND LAUNCH ANOTHER'; $nr.Add_Click({ Play-Beep; & $showNewRun }); return
     }
     if ($b -and $b.ok -and -not $b.uploaded -and $script:QbStage -in @('sent', 'slow') -and [string]$b.avatar -ne [string]$script:SendPick.name) {
       # 3.35: another Unity (an older helper) answered. Do not stop: wait for the WAOV project's own answer.
@@ -2373,7 +2380,7 @@ function Show-Menu {
       $upName = $(if ($script:SendPick -and $script:SendPick.display) { [string]$script:SendPick.display } else { [string]$b.avatar })
       if (((Get-Date) - $script:QbT0).TotalSeconds -ge 60) { & $comeBack "$upName is live on VRChat" 'Come back to see it and start a NEW RUN.' }
       & $setRunDone $true "[v] Last run: $($b.avatar) uploaded · $($b.avtr)"
-      $nr = & $upBtn 'NEW RUN'; $nr.Add_Click({ Play-Beep; & $showNewRun })
+      $nr = & $upBtn 'RESET AND LAUNCH ANOTHER'; $nr.Add_Click({ Play-Beep; & $showNewRun })
       try { [void]$w.Activate(); $w.Topmost = $true; $w.Topmost = $false } catch { }
       return
     }
