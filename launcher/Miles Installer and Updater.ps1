@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.27'
+$KitVersion = '3.28'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1788,7 +1788,7 @@ function Show-Menu {
       $it = $s.Tag; $changed = -not ($script:SendPick -and $script:SendPick.path -eq $it.path)
       $script:SendPick = $it; foreach ($o in $script:UpChecks) { $o.ClearValue([System.Windows.Controls.Control]::BackgroundProperty) }; $s.Background = '#FFFF55'
       if ($changed) { $script:UpDone[2] = $false; $script:UpDone[3] = $false; $script:UpDone[4] = $false }
-      $script:UpDone[1] = $true; Play-Beep; Write-Log 'WAOV-I70' "upload select: $($it.kind) $($it.name)"; & $upShow 2 })
+      $script:UpDone[1] = $false; Play-Beep; Write-Log 'WAOV-I70' "upload select: $($it.kind) $($it.name)"; & $showLock })
   }
   $tileSelect = {
     param($tile, $a, [string]$kind)
@@ -1962,6 +1962,46 @@ function Show-Menu {
       Write-Log 'WAOV-W76' 'sign in: 10 min, fell back to manual'
     }
   }
+  # ---------- 3.28 LOCK & PREPARE: 7 s in the tile. Closes Unity, unzips the picked avatar if needed, then locks the pick ----------
+  $showLock = {
+    if ($script:LockRow -and $script:LockRow.Parent) { $script:LockRow.Parent.Children.Remove($script:LockRow) }
+    $row = New-Object System.Windows.Controls.StackPanel; $row.Margin = '0,8,0,0'; $script:LockRow = $row
+    $t = New-Object System.Windows.Controls.TextBlock; $t.Text = "Picked: $($script:SendPick.name)"; $t.Foreground = '#E6E9F0'; $t.FontSize = 14; [void]$row.Children.Add($t)
+    $lb = New-Object System.Windows.Controls.Button; $lb.Content = 'LOCK & PREPARE'; $lb.Style = $w.FindResource('Px'); $lb.FontSize = 14; $lb.Padding = '0,6'; $lb.Margin = '0,4,0,0'; $lb.Background = '#FFFF55'; $script:LockBtn = $lb
+    $lb.Add_Click({ Play-Beep; try { & $lockStart } catch { Write-Log 'WAOV-E88' "lock: $($_.Exception.Message)"; $script:LockLine.Text = "[X] could not prepare: $($_.Exception.Message)"; $script:LockLine.Foreground = '#FF5555' } })
+    [void]$row.Children.Add($lb)
+    $ll = New-Object System.Windows.Controls.TextBlock; $ll.FontSize = 12; $ll.Foreground = '#8C95A8'; $ll.Margin = '24,2,0,0'; $ll.TextWrapping = 'Wrap'; $ll.Text = 'Closes Unity, checks the avatar zip is unpacked, then locks your pick (about 7 s).'; $script:LockLine = $ll
+    [void]$row.Children.Add($ll)
+    $g.UpBody.Children.Insert(0, $row)
+  }
+  $lockStart = {
+    $script:LockBtn.IsEnabled = $false; $script:LockBtn.Content = 'PREPARING ... 7'; $script:LockT0 = Get-Date; $script:LockOk = $true; $script:LockMsg = @()
+    $p = $script:SendPick; $local = $p -and ([string]$p.path) -notmatch '^[a-z]+://' -and (Test-Path -LiteralPath ([string]$p.path))
+    # step 1: close Unity (same reset as NEW RUN), shown on its own sub-line
+    $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.Foreground = '#FFFF55'; & $nestUnder $script:ResetLine $script:LockLine $script:LockRow
+    & $unityReset { }
+    # step 2: zip check for the picked avatar
+    if (-not $local) { $script:LockOk = $false; $script:LockMsg += "[X] $($p.name) is not downloaded yet. Run SYNC ALL on the DOWNLOAD tab, then pick it again." }
+    elseif (-not (Test-Path -LiteralPath (Join-Path ([string]$p.path) 'unpacked.json'))) {
+      $zip = Get-ChildItem -LiteralPath ([string]$p.path) -Filter '*.zip' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($zip) { & $unpackInto $zip.FullName ([string]$p.path) ([string]$p.name) ([string]$p.kind); $script:LockMsg += "[v] unzipped $($zip.Name)"; Write-Log 'WAOV-I88' "lock: unzipped $($zip.Name)" }
+      else { $script:LockOk = $false; $script:LockMsg += "[X] no zip found for $($p.name). Run LOCAL SYNC on the DOWNLOAD tab." }
+    } else { $script:LockMsg += "[v] $($p.name) already unpacked" }
+    if (-not $script:LockTimer) { $script:LockTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:LockTimer.Interval = [TimeSpan]::FromSeconds(1)
+      $script:LockTimer.Add_Tick({ try {
+        $left = 7 - [int]((Get-Date) - $script:LockT0).TotalSeconds
+        if ($left -gt 0) { $script:LockBtn.Content = "PREPARING ... $left"; $script:LockLine.Text = ($script:LockMsg -join ' · ') + " · $left s"; return }
+        $script:LockTimer.Stop()
+        if (& $unityOpen) { $script:LockOk = $false; $script:LockMsg += '[X] Unity is still open (a save prompt?). Close it, then LOCK again.' } else { $script:LockMsg += '[v] Unity closed' }
+        $script:LockLine.Text = ($script:LockMsg -join "`n")
+        if ($script:LockOk) {
+          $script:UpDone[1] = $true; & $upPaint; $script:LockBtn.Content = "[v] C · CONFIRMED · $($script:SendPick.name) · package ready, Unity closed"; $script:LockBtn.Background = '#1F6B3A'; $script:LockBtn.Foreground = '#E6E9F0'; $script:LockLine.Foreground = '#55FF55'
+          Write-Log 'WAOV-I89' "lock: $($script:SendPick.name) locked"
+          $nx = New-Object System.Windows.Controls.Button; $nx.Content = 'NEXT: SIGN IN'; $nx.Style = $w.FindResource('Px'); $nx.FontSize = 14; $nx.Padding = '0,6'; $nx.Margin = '0,6,0,0'; $nx.Add_Click({ Play-Beep; & $upShow 2 }); [void]$script:LockRow.Children.Add($nx)
+        } else { $script:LockBtn.IsEnabled = $true; $script:LockBtn.Content = 'LOCK & PREPARE'; $script:LockLine.Foreground = '#FF5555' }
+      } catch { Write-Log 'WAOV-E88' "lock tick: $($_.Exception.Message)" } }) }
+    $script:LockTimer.Start()
+  }
   # ---------- 3.24 FRESH SLATE: one shared reset script, run-once lock, NEW RUN ----------
   $runFile = Join-Path $env:LOCALAPPDATA 'WAOV\run-state.json'
   $script:RunDone = $false; try { if (Test-Path $runFile) { $script:RunDone = [bool](Get-Content $runFile -Raw | ConvertFrom-Json).done } } catch { }
@@ -2056,7 +2096,7 @@ function Show-Menu {
     }
     $waov = Join-Path $env:LOCALAPPDATA 'WAOV'; $script:QbId = [string](Get-Date).Ticks; $script:QbStage = 'sent'; $script:QbT0 = Get-Date
     Remove-Item (Join-Path $waov 'unity-build.json') -Force -ErrorAction SilentlyContinue
-    @{ id = $script:QbId; cmd = 'build-ready'; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'unity-cmd.json') -Encoding UTF8
+    @{ id = $script:QbId; cmd = 'build-ready'; name = [string]$script:SendPick.name; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'unity-cmd.json') -Encoding UTF8
     $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'QUICK BUILD ...'
     $script:QbLine = New-Object System.Windows.Controls.TextBlock; $script:QbLine.FontSize = 13; $script:QbLine.Foreground = '#FFFF55'; $script:QbLine.Margin = '0,4,0,0'; $script:QbLine.Text = '[>] QUICK BUILD 10% · asking Unity to get the avatar ready'
     & $nestUnder $script:QbLine $script:QbRow $g.UpBody
@@ -2084,6 +2124,7 @@ function Show-Menu {
     if ($b -and $b.ok -and -not $b.uploaded -and $script:QbStage -eq 'sent') {
       $script:QbStage = 'ready'; $script:UpDone[3] = $true; & $upPaint
       & $signNote "[v] $($b.avatar) selected, VRChat SDK open" '#55FF55'
+      if ($script:SendPick -and $b.avatar -and ([string]$b.avatar) -notlike "*$($script:SendPick.name)*" -and ([string]$script:SendPick.name) -notlike "*$($b.avatar)*") { & $signNote "Note: Unity has '$($b.avatar)', you locked '$($script:SendPick.name)'. Check it is the right avatar before you publish." '#C9BE6A' }
       & $signNote 'Now click Build & Publish in Unity. The widget waits here and catches the upload.' '#FFFF55'
       $script:QbBtn.Content = '[v] READY · CLICK BUILD & PUBLISH IN UNITY'
       Write-Log 'WAOV-I81' "quick build: $($b.avatar) ready, user clicks Build & Publish"

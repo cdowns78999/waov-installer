@@ -60,19 +60,20 @@ public static class WAOVHelper
             if (id != "" && id != lastCmd)
             {
                 lastCmd = id;
-                if (cmd == "build-ready") BuildReady(id);
+                if (cmd == "build-ready") BuildReady(id, Field(j, "name"));
             }
         }
         WatchUpload();
     }
 
-    static void BuildReady(string id)
+    static void BuildReady(string id, string want)
     {
         Type desc = FindType("VRC.SDK3.Avatars.Components.VRCAvatarDescriptor");
         if (desc == null) { Answer(id, false, "VRChat Avatars SDK not found in this project", "", "", false); return; }
         UnityEngine.Object[] found = UnityEngine.Object.FindObjectsOfType(desc);
         if (found == null || found.Length == 0) { Answer(id, false, "no avatar with a VRC Avatar Descriptor in the open scene", "", "", false); return; }
         GameObject go = ((Component)found[0]).gameObject;
+        if (want != "") foreach (UnityEngine.Object o in found) { GameObject g2 = ((Component)o).gameObject; if (g2.name.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0 || want.IndexOf(g2.name, StringComparison.OrdinalIgnoreCase) >= 0) { go = g2; break; } }
         Selection.activeGameObject = go;
         EditorGUIUtility.PingObject(go);
         try { EditorApplication.ExecuteMenuItem("VRChat SDK/Show Control Panel"); } catch { }
