@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.26'
+$KitVersion = '3.27'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1935,6 +1935,7 @@ function Show-Menu {
       & $signWin; if ([Waov.WinFront2]::IsIconic($pr.MainWindowHandle)) { [void][Waov.WinFront2]::ShowWindow($pr.MainWindowHandle, 4) }   # 3.21: restore without focus so Unity keeps running the helper
       if (-not $script:SignBack) { $script:SignBack = $true; try { [void]$w.Activate() } catch { } }   # keep the widget on top while Unity loads
     }
+    if ($script:CuBtn -and $script:CuBtn.IsEnabled) { $script:CuBtn.Visibility = $(if (& $unityOpen) { 'Visible' } else { 'Collapsed' }) }
     $sf = Join-Path $env:LOCALAPPDATA 'WAOV\unity-status.json'; $st = $null
     if (Test-Path $sf) { try { $st = Get-Content $sf -Raw | ConvertFrom-Json; if (([datetime]$st.at).ToUniversalTime() -lt $script:SignT0.ToUniversalTime()) { $st = $null } } catch { $st = $null } }
     if ($st) { $script:SignStage.ready = $true; $script:SignPct = [math]::Max($script:SignPct, 75) }
@@ -1948,7 +1949,7 @@ function Show-Menu {
       $script:SignBtn.Content = $(if ($script:SignName) { "[v] SIGNED IN as $($script:SignName)" } else { '[v] SIGNED IN' }); $script:SignBtn.Background = '#1F6B3A'; $script:SignBtn.Foreground = '#E6E9F0'
       Write-Log 'WAOV-I78' "sign in: signed in as $($script:SignName)"
       try { [void]$w.Activate(); $w.Topmost = $true; $w.Topmost = $false } catch { }
-      $qb = & $upBtn 'QUICK BUILD'; $script:QbBtn = $qb; $qb.Add_Click({ Play-Beep; try { & $quickBuild } catch { Write-Log 'WAOV-E80' "quick build: $($_.Exception.Message)"; & $signNote "[X] quick build could not start: $($_.Exception.Message)" '#FF5555' } })
+      if ($script:QbBtn) { $script:QbBtn.Background = '#FFFF55'; $script:QbBtn.Foreground = '#0B1430' }; if ($script:QbHint) { $script:QbHint.Text = 'Signed in. Press QUICK BUILD.' }
       $c = & $upBtn 'CONTINUE'; $c.Add_Click({ Play-Beep; & $upShow 3 })
       return
     }
@@ -2022,11 +2023,30 @@ function Show-Menu {
       & $unityReset { $script:SendPick = $null; foreach ($k in 1..4) { $script:UpDone[$k] = $false }; $script:SignProc = $null; $script:SignT0 = $null
         & $setRunDone $false ''; Write-Log 'WAOV-I86' 'new run: fresh slate'; & $upShow 1 } })
   }
+  # 3.27: the QUICK BUILD row lives in the SIGN IN tile from the start: QUICK BUILD (left) + CLOSE UNITY (small, right)
+  $drawBuildRow = {
+    $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,10,0,0'; $script:QbRow = $row
+    $cu = New-Object System.Windows.Controls.Button; $cu.Content = 'CLOSE UNITY'; $cu.Style = $w.FindResource('Px'); $cu.FontSize = 12; $cu.Padding = '8,3'; $cu.Margin = '6,0,0,0'; $cu.VerticalAlignment = 'Center'
+    $cu.Visibility = $(if (& $unityOpen) { 'Visible' } else { 'Collapsed' }); $script:CuBtn = $cu
+    $cu.Add_Click({ param($x) Play-Beep; $x.IsEnabled = $false; $x.Content = 'CLOSING ...'
+      $script:ResetLine = New-Object System.Windows.Controls.TextBlock; $script:ResetLine.Foreground = '#FFFF55'; & $nestUnder $script:ResetLine $script:QbRow $g.UpBody
+      & $unityReset { $script:SignProc = $null; $script:SignT0 = $null; $script:CuBtn.Visibility = 'Collapsed'; $script:CuBtn.IsEnabled = $true; $script:CuBtn.Content = 'CLOSE UNITY' } })
+    [System.Windows.Controls.DockPanel]::SetDock($cu, 'Right'); [void]$row.Children.Add($cu)
+    $qb = New-Object System.Windows.Controls.Button; $qb.Content = 'QUICK BUILD'; $qb.Style = $w.FindResource('Px'); $qb.FontSize = 14; $qb.Padding = '0,6'; $script:QbBtn = $qb
+    $qb.Add_Click({ Play-Beep; try { & $quickBuild } catch { Write-Log 'WAOV-E80' "quick build: $($_.Exception.Message)"; & $signNote "[X] quick build could not start: $($_.Exception.Message)" '#FF5555' } })
+    [void]$row.Children.Add($qb); [void]$g.UpBody.Children.Add($row)
+    $hint = New-Object System.Windows.Controls.TextBlock; $hint.FontSize = 12; $hint.Foreground = '#8C95A8'; $hint.Margin = '0,2,0,0'; $script:QbHint = $hint
+    $hint.Text = $(if (-not $script:UpDone[1]) { 'PREPARE first, then QUICK BUILD.' } elseif ($script:UpDone[2]) { 'Signed in. QUICK BUILD gets your avatar ready in Unity.' } else { 'SIGN IN HERE first (it starts Unity), then QUICK BUILD.' })
+    [void]$g.UpBody.Children.Add($hint)
+  }
   # ---------- 3.22 QUICK BUILD: the helper selects the avatar and opens the SDK; YOU click Build & Publish (never scripted) ----------
   $quickBuild = {
     if (-not $script:UpDone[1]) { & $signNote 'Prepare first: pick your avatar in PREPARE.' '#C9BE6A'; return }
+    if (-not $script:SignProj) { $script:SignProj = & $signProject }
     $ours = & $signUnity $script:SignProj
-    if (-not $ours -and (& $unityOpen) -and -not $script:QbCloseShown) {
+    if (-not $ours -and -not (& $unityOpen)) { if ($script:QbHint) { $script:QbHint.Text = 'Unity is not open. Press SIGN IN HERE first (it starts Unity).'; $script:QbHint.Foreground = '#C9BE6A' }; return }
+    if (-not $ours -and (& $unityOpen)) { if ($script:CuBtn) { $script:CuBtn.Visibility = 'Visible' }; if ($script:QbHint) { $script:QbHint.Text = 'Another Unity is open. Press CLOSE UNITY on the right for a fresh slate.'; $script:QbHint.Foreground = '#C9BE6A' }; return }
+    if ($false) {
       $script:QbCloseShown = $true
       & $signNote 'Another Unity is open. Close it for a fresh slate? (unsaved Unity changes are lost)' '#C9BE6A'
       $cb = New-Object System.Windows.Controls.Button; $cb.Content = 'CLOSE UNITY?'; $cb.Style = $w.FindResource('Px'); $cb.FontSize = 12; $cb.Padding = '8,3'; $cb.HorizontalAlignment = 'Right'; $cb.Margin = '0,4,0,4'
@@ -2039,7 +2059,7 @@ function Show-Menu {
     @{ id = $script:QbId; cmd = 'build-ready'; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $waov 'unity-cmd.json') -Encoding UTF8
     $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'QUICK BUILD ...'
     $script:QbLine = New-Object System.Windows.Controls.TextBlock; $script:QbLine.FontSize = 13; $script:QbLine.Foreground = '#FFFF55'; $script:QbLine.Margin = '0,4,0,0'; $script:QbLine.Text = '[>] QUICK BUILD 10% · asking Unity to get the avatar ready'
-    & $nestUnder $script:QbLine $script:QbBtn $g.UpBody
+    & $nestUnder $script:QbLine $script:QbRow $g.UpBody
     Write-Log 'WAOV-I80' 'quick build: build-ready sent'
     if (-not $script:QbTimer) { $script:QbTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:QbTimer.Interval = [TimeSpan]::FromSeconds(1); $script:QbTimer.Add_Tick({ try { & $qbTick } catch { Write-Log 'WAOV-E81' "quick build tick: $($_.Exception.Message)" } }) }
     $script:QbTimer.Start()
@@ -2106,6 +2126,13 @@ function Show-Menu {
         foreach ($st in $signStages) { $t = New-Object System.Windows.Controls.TextBlock; $t.FontSize = 13; $t.Foreground = '#8C95A8'; $t.Margin = '0,1,0,1'; $script:SignRowT[$st[0]] = $t; [void]$script:SignRows.Children.Add($t) }
         [void]$g.UpBody.Children.Add($script:SignRows)
         & $signPaint
+        & $drawBuildRow
+        try {
+          $sf = Join-Path $env:LOCALAPPDATA 'WAOV/unity-status.json'
+          if ((Test-Path $sf) -and (& $unityOpen)) { $st0 = Get-Content $sf -Raw | ConvertFrom-Json
+            if ($st0.signedIn) { $script:UpDone[2] = $true; & $upPaint; $script:SignBtn.Content = $(if ($st0.name) { "[v] SIGNED IN as $($st0.name)" } else { '[v] SIGNED IN' }); $script:SignBtn.Background = '#1F6B3A'; $script:SignBtn.Foreground = '#E6E9F0'; $script:SignBtn.IsEnabled = $false
+              $script:SignBar.Visibility = 'Collapsed'; $script:SignRows.Visibility = 'Collapsed'; $script:QbBtn.Background = '#FFFF55'; $script:QbBtn.Foreground = '#0B1430'; $script:QbHint.Text = 'Signed in. Press QUICK BUILD.' } }
+        } catch { }
       }
       3 {
         $g.UpHead.Text = 'FINAL CHECK'; $g.UpBody.Children.Clear()
