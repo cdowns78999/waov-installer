@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.12'
+$KitVersion = '3.13'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1926,7 +1926,9 @@ $anim.Interval = [TimeSpan]::FromMilliseconds(90)
 $anim.Add_Tick({
   # target progress follows the real steps; the bar eases toward it
   $target = [math]::Min(1.0, ($script:stepIx / $Steps.Count))
-  if ($script:progress -lt $target) { $script:progress = [math]::Min($target, $script:progress + 0.015) }
+  # 3.13: once every check is done the bar sprints to the end instead of crawling
+  $stepUp = $(if ($script:stepIx -ge $Steps.Count) { 0.09 } else { 0.015 })
+  if ($script:progress -lt $target) { $script:progress = [math]::Min($target, $script:progress + $stepUp) }
   $want = [int][math]::Floor($script:progress * $blockCount)
   $colors = '#FF5555','#FFFF55','#55FF55','#55FFFF','#5555FF','#FF55FF'
   while ($L.Blocks.Children.Count -lt $want) {
@@ -1942,13 +1944,13 @@ $anim.Add_Tick({
   if ($script:stepIx -ge $Steps.Count -and $script:progress -ge 1.0) {
     $anim.Stop()
     if ($SnapDir) { Save-Snap $lw 'loading.png' }
-    $done = New-Object System.Windows.Threading.DispatcherTimer; $done.Interval = [TimeSpan]::FromMilliseconds(560)
+    $done = New-Object System.Windows.Threading.DispatcherTimer; $done.Interval = [TimeSpan]::FromMilliseconds(150)
     $done.Add_Tick({ param($s, $e) $s.Stop(); $lw.Close() }); $done.Start()
   }
 })
 
 $work = New-Object System.Windows.Threading.DispatcherTimer
-$work.Interval = [TimeSpan]::FromMilliseconds(520)
+$work.Interval = [TimeSpan]::FromMilliseconds(300)
 $work.Add_Tick({
   if ($script:stepIx -ge $Steps.Count) { $work.Stop(); return }
   $st = $Steps[$script:stepIx]
