@@ -84,7 +84,14 @@ def download(link, tmp):
     try:
         if kind == 'folder':
             write_status(stage='download', pct=0.08, line='reading the Drive folder ...')
-            res = gdown.download_folder(id=ident, output=tmp, quiet=True, use_cookies=False, remaining_ok=True)
+            kw = dict(id=ident, output=tmp, quiet=True, use_cookies=False)
+            try:  # gdown < 5 needs remaining_ok for folders over 50 files; 5.x and 6.x dropped it
+                import inspect
+                if 'remaining_ok' in inspect.signature(gdown.download_folder).parameters:
+                    kw['remaining_ok'] = True
+            except Exception:
+                pass
+            res = gdown.download_folder(**kw)
             got = [r if isinstance(r, str) else getattr(r, 'local_path', None) for r in (res or [])]
         else:
             write_status(stage='download', pct=0.08, line='downloading the file ...')
@@ -159,7 +166,7 @@ def safe_extract(zpath, dest):
         z.extractall(dest)
 
 
-def file_asset(zpath, assets_root, kit, step_pct, step_w):
+def file_asset(zpath, assets_root, kit, step_pct, step_w, tag=''):
     base = re.sub(r'\s*\(\d+\)$', '', os.path.splitext(os.path.basename(zpath))[0])
     m = NAME_RE.match(base)
     if not m:
@@ -170,10 +177,10 @@ def file_asset(zpath, assets_root, kit, step_pct, step_w):
     again = os.path.exists(os.path.join(d, 'unpacked.json'))
     if not again:
         os.makedirs(d, exist_ok=True)
-        write_status(stage='copy', pct=step_pct + step_w * 0.2, line='filing %s into %s ...' % (base, folder))
+        write_status(stage='copy', pct=step_pct + step_w * 0.2, line='%sfiling %s into %s ...' % (tag, base, folder))
         dest_zip = os.path.join(d, base + '.zip')
         shutil.copy2(zpath, dest_zip)
-        write_status(stage='unzip', pct=step_pct + step_w * 0.45, line='unzipping %s ...' % base)
+        write_status(stage='unzip', pct=step_pct + step_w * 0.45, line='%sunzipping %s ...' % (tag, base))
         stage = os.path.join(d, '_outer')
         asset = os.path.join(d, 'asset')
         safe_extract(dest_zip, stage)
@@ -201,7 +208,7 @@ def file_asset(zpath, assets_root, kit, step_pct, step_w):
         with open(os.path.join(d, 'unpacked.json'), 'w', encoding='utf-8') as f:
             json.dump({'name': base, 'type': TYPES[prefix], 'sha256': sha256(dest_zip),
                        'at': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'), 'kitVersion': kit, 'files': listing}, f, indent=2)
-    write_status(stage='image', pct=step_pct + step_w * 0.8, line='making the feature image for %s ...' % base)
+    write_status(stage='image', pct=step_pct + step_w * 0.8, line='%smaking the feature image for %s ...' % (tag, base))
     feat = os.path.join(d, 'feature.png')
     source = 'existing'
     if not os.path.exists(feat):
@@ -269,9 +276,9 @@ def main():
         for i, z in enumerate(zips):
             base_pct = 0.3 + 0.65 * i / n
             try:
-                item, note = file_asset(z, a.assets, a.kit, base_pct, 0.65 / n)
-            except Exception as e:
-                fail('WAOV-E84', 'Could not unzip %s: %s' % (os.path.basename(z), str(e)[:80]))
+                item, note = file_asset(z, a.assets, a.kit, base_pct, 0.65 / n, '%d of %d · ' % (i + 1, n))
+            except Exception as e:  # 3.29: one bad zip is skipped, the rest still file
+                item, note = None, 'could not unzip %s: %s' % (os.path.basename(z), str(e)[:60])
             if item:
                 items.append(item)
             else:

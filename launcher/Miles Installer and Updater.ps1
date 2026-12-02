@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.28'
+$KitVersion = '3.29'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1275,6 +1275,7 @@ function Show-Menu {
         $g.ResultBox.Visibility = 'Visible'; $g.Upload.IsEnabled = $true
         $script:Ready4 = $true; Write-Log 'WAOV-I61' "drive run finished, $n asset(s)"
         & $syncNow; & $paintDots
+        try { & $renderLibrary } catch { Write-Log 'WAOV-E78' "library refresh: $($_.Exception.Message)" }   # 3.29: new items show in LIBRARY and UPLOAD PREPARE
       } else {
         $msg = if ($st -and $st.line) { [string]$st.line } else { 'The download did not finish. Check the link is shared with anyone who has it, then press RUN again.' }
         & $fetchFail $msg 'WAOV-E78'
@@ -1283,7 +1284,8 @@ function Show-Menu {
     $script:FetchTimer.Start()
   }
   # DOWNLOAD ALL (2.8, was RUN): every avatar in the WAOV Avatars Drive folder, one zip into Downloads
-  $g.Run.Add_Click({ Play-Beep; & $startFetch $AvatarsLink $true 'WAOV Avatars' })
+  # 3.29: DOWNLOAD ALL downloads the whole folder, then unzips and files each item one by one (N of M line), no Downloads bundle
+  $g.Run.Add_Click({ Play-Beep; & $startFetch $AvatarsLink $false 'WAOV Avatars' })
   $g.OpenDl.Add_Click({ Play-Beep; $p = [string]$g.OpenDl.Tag; if ($p -and (Test-Path $p)) { Start-Process explorer.exe -ArgumentList ('/select,"' + $p + '"') } })
   $g.LinkBox.Add_TextChanged({ $g.LinkPh.Visibility = $(if ($g.LinkBox.Text) { 'Collapsed' } else { 'Visible' }) })
   # 2-CLICK DOWNLOAD: click 1 arms (sends nothing), click 2 is the go and runs the same RUN as before. Needs a paired PC.

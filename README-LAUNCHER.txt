@@ -1,4 +1,4 @@
-﻿LAUNCHER (kit 3.28)
+﻿LAUNCHER (kit 3.29)
   Double click "Miles Installer and Updater.exe" (the rainbow W).
   What it does: shows the We Are One Voice loading screen, makes or finds Documents\WAOV assets with
   WAOV avatars, WAOV items and WAOV worlds, copies this zip into the right one, installs a small menu to
