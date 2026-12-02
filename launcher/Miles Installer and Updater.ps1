@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.25'
+$KitVersion = '3.26'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1853,6 +1853,28 @@ function Show-Menu {
     $i = $panel.Children.IndexOf($anchor); if ($i -lt 0) { [void]$panel.Children.Add($line) } else { $panel.Children.Insert($i + 1, $line) }
     $line.Margin = '24,0,0,2'; $line.FontSize = 12
   }
+  # 3.26: what Unity is really doing, read from the tail of its Editor.log
+  $unityPhase = {
+    $log = Join-Path $env:LOCALAPPDATA 'Unity\Editor\Editor.log'
+    if (-not (Test-Path $log)) { return '' }
+    try {
+      $fs = [IO.File]::Open($log, 'Open', 'Read', 'ReadWrite'); $len = $fs.Length; $fs.Seek([math]::Max(0, $len - 16000), 'Begin') | Out-Null
+      $sr = New-Object IO.StreamReader($fs); $tail = $sr.ReadToEnd(); $sr.Close(); $fs.Close()
+    } catch { return '' }
+    $lines = $tail -split "`n"
+    for ($k = $lines.Count - 1; $k -ge 0; $k--) {
+      $l = $lines[$k]
+      if ($l -match 'Start importing (.+?) using') { $n = ([regex]::Matches($tail, 'Start importing')).Count; return "importing assets ($n) · $((Split-Path -Leaf $Matches[1]))" }
+      if ($l -match 'ScriptCompilation|Bee|Compiling') { return 'compiling scripts' }
+      if ($l -match 'Reloading assemblies|Domain Reload|ReloadAssembly') { return 'loading scripts' }
+      if ($l -match 'Package Manager|Resolving packages|\[Package') { return 'resolving packages (VRChat SDK)' }
+      if ($l -match 'Licensing|license') { return 'checking Unity license' }
+      if ($l -match 'Opening scene|Loaded scene|LoadScene') { return 'opening the scene' }
+      if ($l -match 'Refresh|Asset Pipeline|AssetDatabase') { return 'refreshing assets' }
+      if ($l -match 'Initialize engine|GfxDevice|Direct3D') { return 'starting the graphics engine' }
+    }
+    return ''
+  }
   $bootCheck = {
     if ($script:BootDone -or -not $script:SignT0) { return }
     $script:BootN++
@@ -1869,8 +1891,9 @@ function Show-Menu {
       Write-Log 'WAOV-I83' "boot watch: Unity booted in $secs s after $($script:BootN) checks"
       return
     }
-    $what = $(if (-not $pr -or $pr.HasExited) { 'waiting for Unity to start' } elseif (-not $title) { 'Unity splash, loading project' } else { "loading: $title" })
-    if ($script:BootLine) { & $nestUnder $script:BootLine $script:SignRowT[$cur] $script:SignRows; $script:BootLine.Text = "boot check $($script:BootN) of 36 · $what · $secs s" }
+    $ph = & $unityPhase
+    $what = $(if (-not $pr -or $pr.HasExited) { 'waiting for Unity to start' } elseif ($ph) { $ph } elseif (-not $title) { 'Unity splash, loading project' } else { "loading: $title" })
+    if ($script:BootLine) { & $nestUnder $script:BootLine $script:SignRowT[$cur] $script:SignRows; $script:BootLine.Text = "$what · $secs s" }
     if ($script:BootN -ge 36) {
       $script:BootDone = $true
       if ($script:BootLine) { $script:BootLine.Text = "Unity still loading after 3 min. It keeps going; click the Unity window once if it looks stuck."; $script:BootLine.Foreground = '#C9BE6A' }
@@ -1943,20 +1966,40 @@ function Show-Menu {
   $script:RunDone = $false; try { if (Test-Path $runFile) { $script:RunDone = [bool](Get-Content $runFile -Raw | ConvertFrom-Json).done } } catch { }
   $unityOpen = { [bool](Get-Process -Name 'Unity' -ErrorAction SilentlyContinue) }
   # asks every Unity editor to close, waits up to 10 s, then hard-stops what is left (Unity.exe + Unity Hub only)
+  # 3.26: the reset runs as visible steps: list Unity, ask each to close, wait (max 10 s), force what is left, close Hub, verify
   $unityReset = {
     param([scriptblock]$after)
-    $cmd = "`$u = Get-Process -Name Unity -ErrorAction SilentlyContinue; foreach (`$p in `$u) { try { [void]`$p.CloseMainWindow() } catch { } }; `$t = 0; while ((Get-Process -Name Unity -ErrorAction SilentlyContinue) -and `$t -lt 10) { Start-Sleep 1; `$t++ }; Get-Process -Name 'Unity', 'Unity Hub' -ErrorAction SilentlyContinue | Stop-Process -Force"
-    Start-Process powershell -ArgumentList @('-NoProfile', '-WindowStyle', 'Hidden', '-Command', $cmd) -WindowStyle Hidden
-    Write-Log 'WAOV-I84' 'reset: closing every Unity (soft, then hard after 10 s)'
-    $script:ResetAfter = $after; $script:ResetT0 = Get-Date
+    $script:ResetAfter = $after; $script:ResetT0 = Get-Date; $script:ResetPhase = 'ask'; $script:ResetSeen = 0; $script:ResetForced = 0
+    $say = { param([string]$t, [string]$c) if ($script:ResetLine) { $script:ResetLine.Text = $t; if ($c) { $script:ResetLine.Foreground = $c } } }
+    $u = @(Get-Process -Name 'Unity' -ErrorAction SilentlyContinue); $script:ResetSeen = $u.Count
+    $names = ($u | ForEach-Object { $t = [string]$_.MainWindowTitle; if ($t) { ($t -split ' - ')[0] } else { "pid $($_.Id)" } }) -join ', '
+    foreach ($p in $u) { try { [void]$p.CloseMainWindow() } catch { } }
+    & $say $(if ($u.Count) { "10% · asking $($u.Count) Unity to close: $names" } else { '10% · no Unity open' }) '#FFFF55'
+    Write-Log 'WAOV-I84' "reset: asked $($u.Count) Unity to close ($names)"
     if (-not $script:ResetTimer) { $script:ResetTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:ResetTimer.Interval = [TimeSpan]::FromSeconds(1)
       $script:ResetTimer.Add_Tick({ try {
         $rs = [int]((Get-Date) - $script:ResetT0).TotalSeconds
-        if ($script:ResetLine) { $script:ResetLine.Text = "$([math]::Min(95, $rs * 5))% · closing Unity ($rs s)" }
-        if (-not (& $unityOpen) -or ((Get-Date) - $script:ResetT0).TotalSeconds -ge 20) {
-          if ($script:ResetLine) { $script:ResetLine.Text = '[v] 100% · Unity closed'; $script:ResetLine.Foreground = '#55FF55' }
-          $script:ResetTimer.Stop(); $left = & $unityOpen; Write-Log 'WAOV-I85' "reset: done, Unity still open = $left"
+        $left = @(Get-Process -Name 'Unity' -ErrorAction SilentlyContinue)
+        if ($script:ResetPhase -eq 'ask') {
+          if (-not $left.Count) { $script:ResetPhase = 'hub' }
+          elseif ($rs -lt 10) { if ($script:ResetLine) { $script:ResetLine.Text = "$(10 + $rs * 4)% · waiting for Unity to close · $($left.Count) still open · $rs s (a save prompt counts as open)" } }
+          else {
+            $script:ResetForced = $left.Count; $left | Stop-Process -Force -ErrorAction SilentlyContinue
+            if ($script:ResetLine) { $script:ResetLine.Text = "60% · force-closing $($left.Count) Unity that did not answer" }
+            Write-Log 'WAOV-I87' "reset: force-closed $($left.Count) Unity"; $script:ResetPhase = 'hub'; return
+          }
+        }
+        if ($script:ResetPhase -eq 'hub') {
+          $hub = @(Get-Process -Name 'Unity Hub' -ErrorAction SilentlyContinue); $hub | Stop-Process -Force -ErrorAction SilentlyContinue
+          if ($script:ResetLine) { $script:ResetLine.Text = "80% · Unity Hub closed ($($hub.Count)) · checking nothing is left" }
+          $script:ResetPhase = 'verify'; return
+        }
+        if ($script:ResetPhase -eq 'verify') {
+          $script:ResetTimer.Stop()
           Remove-Item (Join-Path $env:LOCALAPPDATA 'WAOV\signin-request.json'), (Join-Path $env:LOCALAPPDATA 'WAOV\unity-cmd.json'), (Join-Path $env:LOCALAPPDATA 'WAOV\unity-build.json') -Force -ErrorAction SilentlyContinue
+          if ($left.Count) { if ($script:ResetLine) { $script:ResetLine.Text = "[X] $($left.Count) Unity still running after reset · close it from the taskbar"; $script:ResetLine.Foreground = '#FF5555' } }
+          else { if ($script:ResetLine) { $script:ResetLine.Text = "[v] 100% · fresh slate · closed $($script:ResetSeen) Unity ($($script:ResetForced) forced) in $rs s"; $script:ResetLine.Foreground = '#55FF55' } }
+          Write-Log 'WAOV-I85' "reset: done in $rs s, seen $($script:ResetSeen), forced $($script:ResetForced), left $($left.Count)"
           if ($script:ResetAfter) { & $script:ResetAfter }
         } } catch { Write-Log 'WAOV-E85' "reset tick: $($_.Exception.Message)" } }) }
     $script:ResetTimer.Start()
@@ -2005,7 +2048,8 @@ function Show-Menu {
     $qs = [int]((Get-Date) - $script:QbT0).TotalSeconds
     if ($script:QbLine) {
       $pc = switch ($script:QbStage) { 'sent' { [math]::Min(45, 10 + $qs) } 'slow' { [math]::Min(55, 45 + [int]($qs / 10)) } 'ready' { [math]::Min(95, 70 + [int]($qs / 20)) } default { 100 } }
-      $what = switch ($script:QbStage) { 'sent' { "waiting for Unity to answer ($qs s)" } 'slow' { "Unity still busy ($qs s)" } 'ready' { "waiting for your Build & Publish ($qs s)" } default { 'done' } }
+      $ph = & $unityPhase
+      $what = switch ($script:QbStage) { 'sent' { $(if ($ph) { "Unity is $ph ($qs s)" } else { "waiting for Unity to answer ($qs s)" }) } 'slow' { "Unity still busy ($qs s)" } 'ready' { "waiting for your Build & Publish ($qs s)" } default { 'done' } }
       $script:QbLine.Text = "$pc% · $what"
     }
     $pr = & $signUnity $script:SignProj; if ($pr) { & $signWin; if ([Waov.WinFront2]::IsIconic($pr.MainWindowHandle)) { [void][Waov.WinFront2]::ShowWindow($pr.MainWindowHandle, 4) } }
