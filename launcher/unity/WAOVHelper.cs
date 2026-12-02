@@ -1,4 +1,4 @@
-// WAOV helper (widget 3.39). Dropped into Assets\Editor by the We Are One Voice widget.
+// WAOV helper (widget 3.40). Dropped into Assets\Editor by the We Are One Voice widget.
 // SIGN IN: only while %LOCALAPPDATA%\WAOV\signin-request.json exists, opens VRChat SDK > Show Control Panel
 // and reports signed in yes/no + display name (unity-status.json).
 // QUICK BUILD: on a "build-ready" command (unity-cmd.json) it selects the avatar in the open scene,
@@ -12,6 +12,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 [InitializeOnLoad]
 public static class WAOVHelper
@@ -71,6 +72,7 @@ public static class WAOVHelper
                 else if (cmd == "alerts") DumpAlerts(id);
                 else if (cmd == "autofix") AutoFix(id);
                 else if (cmd == "bones") Bones(id, Field(j, "name"));
+                else if (cmd == "shots") Shots(id, Field(j, "step"), "");
             }
         }
         WatchUpload();
@@ -89,6 +91,21 @@ public static class WAOVHelper
         bool prepared = false; string sizeNote = ""; string rigNote = "";
         AssetDatabase.Refresh();
         if (!AssetDatabase.IsValidFolder(folder)) { Answer(id, false, want + " is not in this project (LOCK & PREPARE copies it)", "", "", false); return; }
+        // 3.40: a re-LOCK (files copied again) can leave the old scene's avatar without its humanoid Animator
+        // ("This avatar does not contain an Animator"). Then rebuild the scene from the model instead of reusing it.
+        string rebuilt = "";
+        if (File.Exists(scene))
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(scene, UnityEditor.SceneManagement.OpenSceneMode.Single);
+            GameObject old = null;
+            foreach (UnityEngine.Object o in UnityEngine.Object.FindObjectsOfType(desc)) { GameObject g3 = ((Component)o).gameObject; if (g3.name == want) old = g3; }
+            Animator oa = old == null ? null : old.GetComponent<Animator>();
+            if (old == null || oa == null || oa.avatar == null || !oa.isHuman)
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
+                AssetDatabase.DeleteAsset(scene); rebuilt = "old scene had lost the humanoid Animator, rebuilt";
+            }
+        }
         if (!File.Exists(scene))
         {
             string fbx = AssetDatabase.FindAssets("t:Model", new[] { folder }).Select(g => AssetDatabase.GUIDToAssetPath(g))
@@ -126,7 +143,7 @@ public static class WAOVHelper
         // 3.36 ID CHECK 4: the SDK builder lists the avatars of the open scene; this scene must hold ONLY the pick
         if (found.Length != 1) { Answer(id, false, "ID CHECK 4: the scene has " + found.Length + " avatars, expected only " + want, go.name, "", false); return; }
         if (sizeNote == "") sizeNote = "height " + Height(go).ToString("0.##") + " m";
-        string fill = FillNameThumb(want, fillName == "" ? want : fillName); if (rigNote != "") fill = rigNote + ", " + fill;
+        string fill = FillNameThumb(want, fillName == "" ? want : fillName); if (rigNote != "") fill = rigNote + ", " + fill; if (rebuilt != "") fill = rebuilt + ", " + fill;
         if (prepOnly) { Selection.activeGameObject = go; try { EditorApplication.ExecuteMenuItem("VRChat SDK/Show Control Panel"); } catch { } try { if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected(); } catch { } Answer(id, true, "prepared WAOV_" + want + ", " + sizeNote + ", only avatar in its scene, " + fill, go.name, "", false); return; }
         Selection.activeGameObject = go;
         EditorGUIUtility.PingObject(go);
@@ -235,6 +252,34 @@ public static class WAOVHelper
         }
         catch (Exception e) { Answer(id, false, "autofix failed: " + e.Message, "", "", false); return; }
         Answer(id, true, "autofix ran " + n + " fixes", "", "", false);
+    }
+
+    // 3.40 LIVE REVIEW: step 0 = bring the SDK panel up, focus it, open every foldout, scroll every list to the top.
+    // step N = scroll every list down N screens. Answers "more" or "end" plus the panel's screen rect in pixels
+    // (rect=x,y,w,h) so the WIDGET takes the screenshot (Windows capture; Unity's own pixel read gives black).
+    // Read only: never clicks a button. Leaves every list back at the top on "end".
+    static void Shots(string id, string stepS, string unused)
+    {
+        int step = 0; int.TryParse(stepS, out step);
+        Type pt = FindType("VRCSdkControlPanel");
+        UnityEngine.Object[] wins = pt == null ? new UnityEngine.Object[0] : Resources.FindObjectsOfTypeAll(pt);
+        if (wins.Length == 0) { try { EditorApplication.ExecuteMenuItem("VRChat SDK/Show Control Panel"); } catch { } wins = pt == null ? new UnityEngine.Object[0] : Resources.FindObjectsOfTypeAll(pt); }
+        if (wins.Length == 0) { Answer(id, false, "the VRChat SDK panel is not open", "", "", false); return; }
+        EditorWindow w = (EditorWindow)wins[0];
+        if (step == 0) { w.Show(); w.Focus(); foreach (var f in w.rootVisualElement.Query<Foldout>().ToList()) f.value = true; }
+        bool more = false;
+        foreach (var sv in w.rootVisualElement.Query<ScrollView>().ToList())
+        {
+            float view = sv.contentViewport.layout.height, full = sv.contentContainer.layout.height;
+            if (view < 20 || full <= view + 2) continue;
+            float y = Mathf.Min(step * view * 0.85f, full - view);
+            sv.scrollOffset = new Vector2(0, step >= 12 ? 0 : y);
+            if (step < 12 && y < full - view - 1) more = true;
+        }
+        if (!more) foreach (var sv in w.rootVisualElement.Query<ScrollView>().ToList()) sv.scrollOffset = Vector2.zero;
+        w.Repaint();
+        float ppp = EditorGUIUtility.pixelsPerPoint; Rect r = w.position;
+        Answer(id, true, (more ? "more" : "end") + " rect=" + (int)(r.x * ppp) + "," + (int)(r.y * ppp) + "," + (int)(r.width * ppp) + "," + (int)(r.height * ppp), "", "", false);
     }
 
     // 3.39: list the rig: humanoid map for torso/arms + every bone name under the avatar, for diagnosing shoulders

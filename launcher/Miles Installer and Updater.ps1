@@ -41,7 +41,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$KitVersion = '3.39'
+$KitVersion = '3.40'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # ---------- paths ----------
@@ -1960,31 +1960,71 @@ function Show-Menu {
       if ($script:PrepWrongSeen -ne [string]$b.at) { $script:PrepWrongSeen = [string]$b.at; & $signNote "ID CHECK 3 · another Unity answered ('$($b.avatar)'), waiting for yours ..." '#C9BE6A' }; $b = $null
     }
     if ($b -and -not $b.ok -and -not $script:PrepPhase) { $script:PrepTimer.Stop(); & $signNote "[X] prepare: $($b.msg)" '#FF5555'; Write-Log 'WAOV-E82' "prep: $($b.msg)"; if ($script:QbBtn) { $script:QbBtn.IsEnabled = $true; $script:QbBtn.Content = 'QUICK BUILD (try again)' }; return }
-    # 3.39 REVIEW: after prepare, open the SDK panel, press every Auto Fix, then read the review list (errors block QUICK BUILD)
-    if ($script:PrepPhase -in @('fix-wait', 'alerts-wait') -and (Get-Date) -ge $script:PrepAt) {
-      $cmdN = $(if ($script:PrepPhase -eq 'fix-wait') { 'autofix' } else { 'alerts' }); $script:PrepPhase = $(if ($cmdN -eq 'autofix') { 'fix' } else { 'alerts' })
-      $script:PrepId = $cmdN.Substring(0, 1).ToUpper() + [string](Get-Date).Ticks
-      @{ id = $script:PrepId; cmd = $cmdN; name = [string]$script:SendPick.name; project = [string]$waovProj } | ConvertTo-Json | Set-Content (Join-Path $env:LOCALAPPDATA 'WAOV\unity-cmd.json') -Encoding UTF8
-      return
+    # 3.40 LIVE REVIEW (build-ready-review.md): Unity to the front, expand + screenshot the review list (BEFORE),
+    # write a throwaway txt in Downloads, Auto Fix, read + screenshot again (AFTER), up to 3 rounds.
+    # PASS = 0 red errors: Unity stays in front with Build & Publish in view. Never clicks Build & Publish.
+    if ($script:PrepPhase -eq 'rev-wait' -and (Get-Date) -ge $script:PrepAt) {
+      if ($script:RevCap) {
+        $rc = $script:RevCap; $script:RevCap = $null
+        # only shoot when the WAOV Unity really is the front window (never capture another app)
+        $uP = & $signUnity $waovProj; try { & $signFront $uP } catch { }; Start-Sleep -Milliseconds 400
+        if (-not ('Waov.FgWin' -as [type])) { Add-Type -Namespace Waov -Name FgWin -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint p);' }
+        $fgPid = [uint32]0; [void][Waov.FgWin]::GetWindowThreadProcessId([Waov.FgWin]::GetForegroundWindow(), [ref]$fgPid)
+        if (-not $uP -or $fgPid -ne [uint32]$uP.Id) { Add-Content $script:RevTxt '  screenshot skipped: Unity was not the front window'; $rc = $null }
+        if ($rc) { try { Add-Type -AssemblyName System.Drawing; $bm = New-Object System.Drawing.Bitmap $rc[2], $rc[3]; $gx = [System.Drawing.Graphics]::FromImage($bm); $gx.CopyFromScreen($rc[0], $rc[1], 0, 0, $bm.Size); $script:RevShotN++
+          $sp = Join-Path $script:RevDir ('{0}-{1:00}.png' -f $script:RevTag, $script:RevShotN); $bm.Save($sp, [System.Drawing.Imaging.ImageFormat]::Png); $gx.Dispose(); $bm.Dispose(); Add-Content $script:RevTxt "  screenshot $sp" } catch { Add-Content $script:RevTxt "  screenshot failed: $($_.Exception.Message)" } }
+      }
+      if (-not $script:RevQ.Count) { $script:PrepPhase = 'rev-done' } else {
+        $nx = $script:RevQ[0]; $script:RevQ = @($script:RevQ | Select-Object -Skip 1); $script:RevCmd = $nx
+        $cmdN = ($nx -split ':')[0]; $script:PrepId = 'R' + [string](Get-Date).Ticks; $script:PrepPhase = 'rev'
+        if ($cmdN -eq 'shots' -and ($nx -split ':')[1] -eq '0') { $script:RevShotN = 0; try { & $signFront (& $signUnity $waovProj) } catch { } }
+        @{ id = $script:PrepId; cmd = $cmdN; step = [string](($nx -split ':') + '0')[1]; name = [string]$script:SendPick.name; display = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$script:SendPick.name }); project = [string]$waovProj } | ConvertTo-Json | Set-Content (Join-Path $env:LOCALAPPDATA 'WAOV\unity-cmd.json') -Encoding UTF8
+        return
+      }
     }
-    if ($script:PrepPhase -in @('fix-wait', 'alerts-wait')) { return }
-    if ($b -and $script:PrepPhase -eq 'fix') {
-      if ([string]$b.id -eq $script:PrepId) {
-        if (-not $b.ok) { $script:PrepTimer.Stop(); & $signNote "[X] SDK auto fix: $($b.msg)" '#FF5555'; return }
-        & $signNote "[v] SDK auto fix · $($b.msg)" '#55FF55'; $script:PrepPhase = 'alerts-wait'; $script:PrepAt = (Get-Date).AddSeconds(8)
+    if ($script:PrepPhase -eq 'rev-wait') { return }
+    if ($b -and $script:PrepPhase -eq 'rev') {
+      $cmdN = ($script:RevCmd -split ':')[0]; $script:PrepPhase = 'rev-wait'; $script:PrepAt = (Get-Date).AddSeconds(2)
+      if ($cmdN -eq 'alerts') {
+        if ([string]$b.msg -notlike 'alerts *') { & $signNote "[!] review read: $($b.msg)" '#C9BE6A'; Add-Content $script:RevTxt "  alerts read failed: $($b.msg)"; $script:RevErrs = 99; return }
+        $parts = @(([string]$b.msg -split ';;') | Where-Object { $_ -match '^\s*[EWI]\|' })
+        # an EMPTY list right after Auto Fix means the SDK has not re-checked yet: read again (3 tries), else keep the last full read
+        if (-not $parts.Count -and $script:RevEmpty -lt 3) { $script:RevEmpty++; $script:RevQ = @('prepare', 'alerts') + @($script:RevQ); $script:PrepAt = (Get-Date).AddSeconds(6); return }
+        if (-not $parts.Count) { Add-Content $script:RevTxt "`r`n$($script:RevTag.ToUpper()): the SDK list stayed empty after 3 re-selects, keeping the last full read ($($script:RevErrs) errors)"; & $signNote '[!] SDK review list stayed empty, check it by eye in Unity' '#C9BE6A'; return }
+        $script:RevEmpty = 0; $script:RevFull = $parts.Count
+        $errs = @($parts | Where-Object { $_ -match '^\s*E\|' }); $script:RevErrs = $errs.Count
+        try { $b.msg | Set-Content (Join-Path $env:LOCALAPPDATA 'WAOV\unity-alerts.txt') -Encoding UTF8 } catch { }
+        Add-Content $script:RevTxt ("`r`n" + $script:RevTag.ToUpper() + " (round $($script:RevRound)): $($errs.Count) errors, $(@($parts | Where-Object { $_ -match '^\s*W\|' }).Count) warnings, $(@($parts | Where-Object { $_ -match '^\s*I\|' }).Count) infos")
+        foreach ($pp in $parts) { $f = $pp.Trim() -split '\|', 3; Add-Content $script:RevTxt ("  {0} [{1}] {2}" -f $f[0], $f[1], $f[2].Trim()) }
+        & $signNote "[>] SDK review $($script:RevTag): $($errs.Count) red, $($parts.Count) items (screenshots next)" $(if ($errs.Count) { '#C9BE6A' } else { '#55FF55' })
+      } elseif ($cmdN -eq 'shots') {
+        if (-not $b.ok) { Add-Content $script:RevTxt "  screenshots skipped: $($b.msg)"; return }
+        if ([string]$b.msg -match 'rect=(-?\d+),(-?\d+),(\d+),(\d+)') { $script:RevCap = @([int]$matches[1], [int]$matches[2], [int]$matches[3], [int]$matches[4]); $script:PrepAt = (Get-Date).AddMilliseconds(1200) }
+        if ([string]$b.msg -like 'more*') { $st = [int](($script:RevCmd -split ':')[1]) + 1; $script:RevQ = @("shots:$st") + @($script:RevQ) }
+      } elseif ($cmdN -eq 'prepare') {
+        $script:PrepAt = (Get-Date).AddSeconds(6)   # re-selecting makes the SDK re-check; give its list time to fill before Auto Fix / read
+      } elseif ($cmdN -eq 'autofix') {
+        $script:RevRound++; $script:RevTag = "after$($script:RevRound)"
+        Add-Content $script:RevTxt ("`r`nFIX round $($script:RevRound): " + [string]$b.msg); & $signNote "[v] SDK auto fix round $($script:RevRound) · $($b.msg)" '#55FF55'
+        $script:PrepAt = (Get-Date).AddSeconds(8)
       }
       return
     }
-    if ($b -and $script:PrepPhase -eq 'alerts') {
+    if ($script:PrepPhase -eq 'rev-done') {
       $script:PrepTimer.Stop(); $script:PrepPhase = ''
-      $parts = @(([string]$b.msg -split ';;') | Where-Object { $_ -match '^\s*[EWI]\|' })
-      $errs = @($parts | Where-Object { $_ -match '^\s*E\|' }); $warns = @($parts | Where-Object { $_ -match '^\s*W\|' })
-      try { $b.msg | Set-Content (Join-Path $env:LOCALAPPDATA 'WAOV\unity-alerts.txt') -Encoding UTF8 } catch { }
-      if ($errs.Count) { foreach ($e in $errs) { & $signNote ("[X] SDK review: " + (($e -split '\|', 3)[2]).Trim()) '#FF5555' }; Write-Log 'WAOV-E82' "review: $($errs.Count) errors left"; if ($script:QbBtn) { $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'FIX THE RED REVIEW ITEMS FIRST' }; return }
-      & $signNote "[v] SDK review · 0 errors$(if ($warns.Count) { " · $($warns.Count) warning(s), fine to publish" })" '#55FF55'; Write-Log 'WAOV-I81' "review: 0 errors, $($warns.Count) warnings"
-      $script:PrepDone = $true; & $prepPaint
       $dn = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$script:SendPick.name })
-      if ([int]((Get-Date) - $script:PrepT0).TotalSeconds -ge 60) { & $comeBack "$dn is ready in Unity" $(if ($script:UpDone[2]) { 'Review is clean. Come back and press QUICK BUILD.' } else { 'Review is clean. Finish the VRChat sign in, then QUICK BUILD.' }) }
+      if ($script:RevErrs -gt 0 -and $script:RevRound -lt 3 -and $script:RevErrs -ne 99) {
+        $script:RevQ = @('prepare', 'autofix', 'alerts', 'shots:0'); $script:PrepPhase = 'rev-wait'; $script:PrepAt = (Get-Date).AddSeconds(2); $script:PrepTimer.Start(); return
+      }
+      if ($script:RevErrs -gt 0) {
+        Add-Content $script:RevTxt "`r`nRESULT: NOT READY, $($script:RevErrs) red left after $($script:RevRound) fix rounds. Run /waov-comm --fix-the-review on this avatar."
+        & $signNote "[X] SDK review: $($script:RevErrs) red left after $($script:RevRound) rounds · notes in Downloads" '#FF5555'; Write-Log 'WAOV-E82' "review: $($script:RevErrs) errors left ($($script:RevTxt))"
+        if ($script:QbBtn) { $script:QbBtn.IsEnabled = $false; $script:QbBtn.Content = 'FIX THE RED REVIEW ITEMS FIRST' }; return
+      }
+      Add-Content $script:RevTxt "`r`nRESULT: PASS, 0 red. Unity is in front with Build & Publish in view. Build & Publish is the user's click."
+      & $signNote "[v] SDK review PASS · 0 red · Unity is in front, press Build & Publish there" '#55FF55'; Write-Log 'WAOV-I81' "review: PASS ($($script:RevTxt))"
+      $script:PrepDone = $true; & $prepPaint
+      try { & $signFront (& $signUnity $waovProj) } catch { }
       return
     }
     if ($b -and $b.ok) {
@@ -1993,7 +2033,11 @@ function Show-Menu {
       $dn = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$b.avatar })
       & $signNote "[v] ID CHECK 4 · $dn ($($b.avatar)) prepared in Unity · $($b.msg)" '#55FF55'; Write-Log 'WAOV-I81' "prep: $($b.avatar) prepared in $pWait s ($($b.msg))"
       # 3.39: not ready yet: run the SDK review first (auto fix, then read the list). QUICK BUILD unlocks at 0 errors.
-      $script:PrepDone = $false; $script:PrepPhase = 'fix-wait'; $script:PrepAt = (Get-Date).AddSeconds(10)
+      $script:PrepDone = $false; $script:PrepPhase = 'rev-wait'; $script:PrepAt = (Get-Date).AddSeconds(10)
+      $stamp = (Get-Date).ToString('yyyyMMdd-HHmm'); $dl = Join-Path $env:USERPROFILE 'Downloads'
+      $script:RevDir = Join-Path $dl "waov-review-$($b.avatar)-$stamp"; $script:RevTxt = Join-Path $dl "waov-review-$($b.avatar)-$stamp.txt"
+      try { New-Item -ItemType Directory -Force $script:RevDir | Out-Null; Set-Content $script:RevTxt "WAOV SDK REVIEW (throwaway, delete any time) · $dn ($($b.avatar)) · $(Get-Date) · widget $KitVersion`r`nScreenshots: $($script:RevDir)`r`nPerformance rows (triangles, materials ...) are in the screenshots only." -Encoding UTF8 } catch { }
+      $script:RevQ = @('alerts', 'shots:0', 'prepare', 'autofix', 'alerts', 'shots:0'); $script:RevRound = 0; $script:RevTag = 'before'; $script:RevErrs = 0; $script:RevCap = $null; $script:RevFull = 0; $script:RevEmpty = 0
       $script:PrepTimer.Start(); return
       if ($script:QbHint) { $script:QbHint.Text = $(if ($script:UpDone[2]) { 'Signed in and your avatar is ready. Press QUICK BUILD.' } else { 'Your avatar is ready. Finish the VRChat sign in, then QUICK BUILD.' }) }
       & $prepPaint
@@ -2221,8 +2265,12 @@ function Show-Menu {
             $src = Join-Path ([string]$script:SendPick.path) 'asset'; $dst = Join-Path $waovProj ('Assets\WAOV\' + [string]$script:SendPick.name)
             New-Item -ItemType Directory -Path $dst -Force | Out-Null
             Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force
+            # 3.40 (--fix-the-review, PLUGGED): build scripts that ship in a zip (unity\*.cs) are NOT copied into Unity. One stray editor
+            # script outside an Editor folder is a compile error, and a compile error blocks the helper AND Build & Publish.
+            $csOut = @(Get-ChildItem -LiteralPath $dst -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*.cs' -or $_.Name -like '*.cs.meta' }); $csOut | Remove-Item -Force -ErrorAction SilentlyContinue
+            if ($csOut.Count) { $script:LockMsg += "[v] $(@($csOut | Where-Object { $_.Extension -eq '.cs' }).Count) build script(s) left out (Unity compile safety)" }
             $dn = $(if ($script:SendPick.display) { [string]$script:SendPick.display } else { [string]$script:SendPick.name })
-            $nSrc = @(Get-ChildItem -LiteralPath $src -Recurse -File).Count; $nDst = @(Get-ChildItem -LiteralPath $dst -Recurse -File | Where-Object { $_.Extension -ne '.meta' -and $_.Name -ne 'waov-pick.json' }).Count
+            $nSrc = @(Get-ChildItem -LiteralPath $src -Recurse -File | Where-Object { $_.Extension -ne '.cs' }).Count; $nDst = @(Get-ChildItem -LiteralPath $dst -Recurse -File | Where-Object { $_.Extension -ne '.meta' -and $_.Name -ne 'waov-pick.json' }).Count
             if ($nDst -lt $nSrc) { throw "ID CHECK 1 failed: $nDst of $nSrc files of $dn landed" }
             @{ code = [string]$script:SendPick.name; display = $dn; at = (Get-Date).ToString('s') } | ConvertTo-Json | Set-Content (Join-Path $dst 'waov-pick.json') -Encoding UTF8
             $th = Join-Path $dst 'thumbnail.png'
